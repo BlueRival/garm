@@ -159,6 +159,12 @@
 
 	// DataTable configuration
 	const columns = [
+		{
+			key: 'id',
+			title: 'ID',
+			cellComponent: GenericCell,
+			cellProps: { field: 'id' }
+		},
 		{ 
 			key: 'name', 
 			title: 'Name',

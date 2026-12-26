@@ -81,6 +81,10 @@ To limit what all scale sets on one provider run together, see [Limiting what ru
 garm-cli scaleset runner list <SCALESET_ID>
 ```
 
+### Runners whose instance is gone
+
+Every 5 minutes GARM compares the runners of a scale set with the instances its provider lists. A runner whose instance was removed outside GARM is removed from GitHub and from GARM, and a new one is made if a job still waits. An instance that GARM does not know is removed from the provider.
+
 ### Rotate idle runners
 
 Replace all idle runners with fresh instances:
