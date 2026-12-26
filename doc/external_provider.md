@@ -62,10 +62,12 @@ In most clouds you can attach `tags` to resources. You can use the controller ID
 
 ### The GARM_POOL_ID variable
 
-The `GARM_POOL_ID` environment variable is a `UUID4` describing the pool in which a runner is created. This variable is set in two operations:
+The `GARM_POOL_ID` environment variable is a `UUID4` describing the pool in which a runner is created. For a runner of a scale set it is an ID that GARM derives from the scale set, and it stays the same for as long as the scale set exists. This variable is set in two operations of interface `v0.1.0`:
 
 * CreateInstance
 * ListInstances
+
+Interface `v0.1.1` sets it in every operation that acts on a runner, with the extra specs in `GARM_POOL_EXTRASPECS`.
 
 As with the `GARM_CONTROLLER_ID`, this ID **must** also be attached as a tag or whichever mechanism your target cloud supports, to identify the pool to which the resources (in most cases the VMs) belong to.
 
