@@ -338,6 +338,8 @@ func (s *sqlDatabase) updateScaleSet(tx *gorm.DB, scaleSet ScaleSet, param param
 
 	if param.ScaleSetID != 0 && param.ScaleSetID != scaleSet.ScaleSetID {
 		updates["scale_set_id"] = param.ScaleSetID
+		// Another scale set on GitHub counts its messages from the start.
+		updates["last_message_id"] = 0
 	}
 
 	if param.TemplateID != nil && (scaleSet.TemplateID == nil || *param.TemplateID != *scaleSet.TemplateID) {

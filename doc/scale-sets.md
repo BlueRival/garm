@@ -49,7 +49,7 @@ Scale sets require a `--name` that must be unique within a runner group. Since G
 --labels=ubuntu,generic,gpu
 ```
 
-Change the labels later with `garm-cli scaleset update <SCALESET_ID> --labels=ubuntu,gpu`. The list replaces the old one, and an empty value (`--labels=""`) removes all labels. The name of the scale set always stays a label.
+Change the labels later with `garm-cli scaleset update <SCALESET_ID> --labels=ubuntu,gpu`. The list replaces the old one, and an empty value (`--labels=""`) removes all labels. The name of the scale set always stays a label. GitHub sets labels only when a scale set is created, so GARM replaces the scale set on GitHub when its labels or its name change. For that the scale set must be disabled (`garm-cli scaleset update <SCALESET_ID> --enabled=false`) and have no runners.
 
 Scale sets can be attached to `--repo`, `--org`, or `--enterprise`, just like pools.
 
