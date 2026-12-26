@@ -26,7 +26,7 @@ func TestProviderGetsPoolIDAndExtraSpecs(t *testing.T) {
 	program := filepath.Join(dir, "provider")
 	script := "#!/bin/sh\necho \"$GARM_COMMAND $GARM_POOL_ID $GARM_POOL_EXTRASPECS\" >> " + received + "\n" +
 		"[ \"$GARM_COMMAND\" = GetInstance ] && echo '{\"provider_id\":\"1\",\"name\":\"runner\",\"os_type\":\"linux\",\"os_arch\":\"amd64\",\"status\":\"running\"}'\nexit 0\n"
-	require.NoError(t, os.WriteFile(program, []byte(script), 0o700))
+	require.NoError(t, os.WriteFile(program, []byte(script), 0o700)) //nolint:gosec // The provider must be executable.
 
 	provider, err := NewProvider(context.Background(), &config.Provider{
 		Name:         "test",
