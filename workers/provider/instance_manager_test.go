@@ -19,6 +19,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -27,6 +28,7 @@ import (
 	commonParams "github.com/cloudbase/garm-provider-common/params"
 	"github.com/cloudbase/garm/auth"
 	"github.com/cloudbase/garm/params"
+	"github.com/cloudbase/garm/runner/common"
 )
 
 type statusWrite struct {
@@ -148,4 +150,37 @@ func TestConsolidateStateLeavesRunningAlone(t *testing.T) {
 
 	require.NoError(t, m.consolidateState())
 	require.Empty(t, store.writes)
+}
+
+type deletingProvider struct {
+	common.Provider
+	id     string
+	params common.DeleteInstanceParams
+}
+
+func (p *deletingProvider) DeleteInstance(_ context.Context, id string, params common.DeleteInstanceParams) error {
+	p.id, p.params = id, params
+	return nil
+}
+
+// Interface v0.1.1 refuses a command without a pool ID, so a scale set needs the one that
+// its runners were created with.
+func TestDeleteTellsProviderPoolIDAndExtraSpecs(t *testing.T) {
+	provider := &deletingProvider{}
+	m := newTestManager(&storeStub{}, params.Instance{
+		Name:       "runner-1",
+		ProviderID: "42",
+		Status:     commonParams.InstancePendingDelete,
+	})
+	m.provider = provider
+	m.scaleSet = params.ScaleSet{ID: 7, ExtraSpecs: json.RawMessage(`{"a":1}`)}
+	m.scaleSetEntity = params.ForgeEntity{ID: "entity"}
+
+	require.ErrorIs(t, m.consolidateState(), ErrInstanceDeleted)
+
+	require.Equal(t, "42", provider.id)
+	require.NotEmpty(t, m.pseudoPoolID())
+	require.Equal(t, m.pseudoPoolID(), provider.params.DeleteInstanceV011.PoolInfo.ID)
+	require.JSONEq(t, `{"a":1}`, string(provider.params.DeleteInstanceV011.PoolInfo.ExtraSpecs))
+	require.Equal(t, uint(7), provider.params.DeleteInstanceV011.ScaleSetID)
 }

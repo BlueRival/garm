@@ -430,6 +430,10 @@ func (w *Worker) removeRunnerFromGithubAndSetPendingDelete(runnerName string, ag
 // this scale set's runners, identifying the owning entity and scale set.
 func (w *Worker) providerBaseParams() common.ProviderBaseParams {
 	base := common.ProviderBaseParams{
+		PoolInfo: params.Pool{
+			ID:         w.pseudoPoolID,
+			ExtraSpecs: w.scaleSet.ExtraSpecs,
+		},
 		ControllerInfo: w.controllerInfo,
 		ScaleSetID:     w.scaleSet.ID,
 	}

@@ -60,8 +60,9 @@ type ProviderBaseParams struct {
 	// organization, enterprise) that owns the runner the operation acts on.
 	EntityType params.ForgeEntityType
 	EntityID   string
-	// ScaleSetID is set for scale-set-owned runners. Exactly one of
-	// PoolInfo.ID / ScaleSetID is populated.
+	// ScaleSetID is set for scale-set-owned runners. PoolInfo then holds what
+	// providers need to know of the scale set: its extra specs, and the same
+	// made up pool ID as in the bootstrap params.
 	ScaleSetID uint
 }
 

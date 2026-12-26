@@ -85,12 +85,13 @@ type opLabels struct {
 }
 
 func labelsFromBase(base common.ProviderBaseParams) opLabels {
-	var scaleSetID string
+	// The pool ID of a scale set is made up for the providers. It means nothing in a metric.
+	poolID, scaleSetID := base.PoolInfo.ID, ""
 	if base.ScaleSetID != 0 {
-		scaleSetID = strconv.FormatUint(uint64(base.ScaleSetID), 10)
+		poolID, scaleSetID = "", strconv.FormatUint(uint64(base.ScaleSetID), 10)
 	}
 	return opLabels{
-		poolID:     base.PoolInfo.ID,
+		poolID:     poolID,
 		scaleSetID: scaleSetID,
 		entityType: string(base.EntityType),
 		entityID:   base.EntityID,
