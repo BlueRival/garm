@@ -318,6 +318,27 @@ describe('Dashboard Page Integration Tests', () => {
 			});
 		});
 
+		it('should show no banner when connected before the first snapshot', async () => {
+			metricsStoreValue = writable<MetricsSnapshot | null>(null);
+			connectionStateValue = writable<string>('connected');
+			render(DashboardPage);
+
+			await waitFor(() => {
+				expect(screen.getAllByText('Dashboard').length).toBeGreaterThan(0);
+			});
+			expect(screen.queryByText('Live metrics unavailable')).not.toBeInTheDocument();
+			expect(screen.queryByText('Connecting to live metrics...')).not.toBeInTheDocument();
+		});
+
+		it('should show the banner when the connection is lost after a snapshot', async () => {
+			connectionStateValue = writable<string>('disconnected');
+			render(DashboardPage);
+
+			await waitFor(() => {
+				expect(screen.getByText('Live metrics unavailable')).toBeInTheDocument();
+			});
+		});
+
 		it('should gray out live data sections when not connected', async () => {
 			metricsStoreValue = writable<MetricsSnapshot | null>(null);
 			connectionStateValue = writable<string>('disconnected');
