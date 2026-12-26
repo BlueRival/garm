@@ -12,6 +12,7 @@
 	import { formatDate, scrollToBottomEvents, getEventLevelBadge } from '$lib/utils/common.js';
 	import { extractAPIError } from '$lib/utils/apiError';
 	import Badge from '$lib/components/Badge.svelte';
+	import InstancePoolCell from '$lib/components/cells/InstancePoolCell.svelte';
 
 	let instance: Instance | null = null;
 	let loading = true;
@@ -233,17 +234,7 @@
 					<div class="flex justify-between">
 						<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Pool/Scale Set:</dt>
 						<dd class="text-sm font-mono text-gray-900 dark:text-white break-all">
-							{#if instance.pool_id}
-								<a href={resolve(`/pools/${instance.pool_id}`)} class="text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 hover:underline">
-									{instance.pool_id}
-								</a>
-							{:else if instance.scale_set_id}
-								<a href={resolve(`/scalesets/${instance.scale_set_id}`)} class="text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 hover:underline">
-									{instance.scale_set_id}
-								</a>
-							{:else}
-								<span class="text-gray-400 dark:text-gray-500">-</span>
-							{/if}
+							<InstancePoolCell item={instance} />
 						</dd>
 					</div>
 					<div class="flex justify-between">

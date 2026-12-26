@@ -146,6 +146,29 @@ describe('Dashboard Page Integration Tests', () => {
 				expect(setupLink?.getAttribute('href')).toBe('/setup');
 			});
 		});
+
+		it.each([
+			['nothing is set up', { pools: [], scale_sets: [] }, true],
+			['only a pool exists', { scale_sets: [] }, false],
+			['only a scale set exists', { pools: [] }, false]
+		])('points to the setup wizard when it helps: %s', async (_, change, helps) => {
+			const snapshot = { ...mockSnapshot, ...change };
+			snapshot.pools = snapshot.pools.map((p) => ({ ...p, runner_counts: {}, runner_status_counts: {} }));
+			metricsStoreValue = writable<MetricsSnapshot | null>(snapshot);
+			render(DashboardPage);
+
+			const link = await screen.findByRole('link', { name: 'Setup Wizard' });
+			expect(link.classList.contains('bg-blue-600')).toBe(helps);
+			expect(screen.getByText(/^No instances running/).textContent?.includes('Use the Setup Wizard')).toBe(helps);
+		});
+
+		it('does not point to the setup wizard before the first snapshot', async () => {
+			metricsStoreValue = writable<MetricsSnapshot | null>(null);
+			render(DashboardPage);
+
+			const link = await screen.findByRole('link', { name: 'Setup Wizard' });
+			expect(link.classList.contains('bg-blue-600')).toBe(false);
+		});
 	});
 
 	describe('Stat Cards', () => {
@@ -156,8 +179,8 @@ describe('Dashboard Page Integration Tests', () => {
 				expect(screen.getAllByText('Repositories').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getAllByText('Organizations').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getAllByText('Enterprises').length).toBeGreaterThanOrEqual(1);
-				expect(screen.getByText('Pools')).toBeInTheDocument();
-				expect(screen.getByText('Scale Sets')).toBeInTheDocument();
+				expect(screen.getAllByText('Pools').length).toBeGreaterThanOrEqual(1);
+				expect(screen.getAllByText('Scale Sets').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getByText('Instances')).toBeInTheDocument();
 			});
 
@@ -266,21 +289,33 @@ describe('Dashboard Page Integration Tests', () => {
 		});
 	});
 
-	describe('Pool Capacity Section', () => {
-		it('should render pool capacity section with pool data', async () => {
+	describe('Capacity Section', () => {
+		it('should render the capacity of pools and scale sets', async () => {
 			render(DashboardPage);
 
 			await waitFor(() => {
-				expect(screen.getByText('Pool Capacity')).toBeInTheDocument();
+				expect(screen.getByText('Capacity')).toBeInTheDocument();
 				// Pools show entity name / short ID
 				expect(screen.getByText('my-repo / pool-1-a')).toBeInTheDocument();
 				expect(screen.getByText('my-org / pool-2-x')).toBeInTheDocument();
 				expect(screen.getByText('2/10')).toBeInTheDocument();
 				expect(screen.getByText('2/5')).toBeInTheDocument();
+				expect(screen.getByText('scale-1')).toBeInTheDocument();
+				expect(screen.getByText('scale-1').closest('a')).toHaveAttribute('href', '/scalesets/1');
 			});
 		});
 
-		it('should show empty state when no active pools exist', async () => {
+		it('counts a new runner of a scale set at once', async () => {
+			render(DashboardPage);
+			await screen.findByText('0/10');
+
+			const [, , handler] = (websocketStore.subscribeToEntity as any).mock.calls.find(([type]: [string]) => type === 'instance');
+			handler({ operation: 'create', payload: { scale_set_id: 1, status: 'running' } });
+
+			expect(await screen.findByText('1/10')).toBeInTheDocument();
+		});
+
+		it('should show empty state when no active pools or scale sets exist', async () => {
 			metricsStoreValue = writable<MetricsSnapshot | null>({
 				entities: [],
 				pools: [{ id: 'p1', provider_name: 'test', os_type: 'linux', max_runners: 5, enabled: false, runner_counts: {}, runner_status_counts: {} }],
@@ -290,7 +325,7 @@ describe('Dashboard Page Integration Tests', () => {
 			render(DashboardPage);
 
 			await waitFor(() => {
-				expect(screen.getByText('No active pools.')).toBeInTheDocument();
+				expect(screen.getByText('No active pools or scale sets.')).toBeInTheDocument();
 			});
 		});
 	});
@@ -311,6 +346,27 @@ describe('Dashboard Page Integration Tests', () => {
 			metricsStoreValue = writable<MetricsSnapshot | null>(null);
 			connectionStateValue = writable<string>('disconnected');
 
+			render(DashboardPage);
+
+			await waitFor(() => {
+				expect(screen.getByText('Live metrics unavailable')).toBeInTheDocument();
+			});
+		});
+
+		it('should show no banner when connected before the first snapshot', async () => {
+			metricsStoreValue = writable<MetricsSnapshot | null>(null);
+			connectionStateValue = writable<string>('connected');
+			render(DashboardPage);
+
+			await waitFor(() => {
+				expect(screen.getAllByText('Dashboard').length).toBeGreaterThan(0);
+			});
+			expect(screen.queryByText('Live metrics unavailable')).not.toBeInTheDocument();
+			expect(screen.queryByText('Connecting to live metrics...')).not.toBeInTheDocument();
+		});
+
+		it('should show the banner when the connection is lost after a snapshot', async () => {
+			connectionStateValue = writable<string>('disconnected');
 			render(DashboardPage);
 
 			await waitFor(() => {
