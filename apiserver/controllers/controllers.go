@@ -284,16 +284,19 @@ func (a *APIController) MetricsHandler(w http.ResponseWriter, r *http.Request) {
 		slog.With(slog.Any("error", err)).ErrorContext(ctx, "failed to create new client")
 		return
 	}
+	// Register sends the first snapshot, and a client that is not started
+	// refuses every message.
+	if err := client.Start(); err != nil {
+		slog.With(slog.Any("error", err)).ErrorContext(ctx, "failed to start client")
+		return
+	}
+	defer client.Stop()
+
 	if err := a.metricsHub.Register(client); err != nil {
 		slog.With(slog.Any("error", err)).ErrorContext(ctx, "failed to register metrics client")
 		return
 	}
 	defer a.metricsHub.Unregister(client) //nolint:errcheck
-
-	if err := client.Start(); err != nil {
-		slog.With(slog.Any("error", err)).ErrorContext(ctx, "failed to start client")
-		return
-	}
 	<-client.Done()
 }
 
