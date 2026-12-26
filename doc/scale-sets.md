@@ -49,7 +49,7 @@ Scale sets require a `--name` that must be unique within a runner group. Since G
 --labels=ubuntu,generic,gpu
 ```
 
-> **Important:** Labels can only be set at creation time. They **cannot be updated** after the scale set is created. If you need different labels, delete and re-create the scale set.
+Change the labels later with `garm-cli scaleset update <SCALESET_ID> --labels=ubuntu,gpu`. The list replaces the old one, and an empty value (`--labels=""`) removes all labels. The name of the scale set always stays a label.
 
 Scale sets can be attached to `--repo`, `--org`, or `--enterprise`, just like pools.
 

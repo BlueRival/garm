@@ -17,7 +17,6 @@
 	export let entityAgentMode: boolean = false;
 	export let idPrefix: string = '';
 	export let enabledLabel: string = 'Enable pool immediately';
-	export let showTags: boolean = true;
 	export let showPriority: boolean = true;
 
 	$: if (!entityAgentMode) {
@@ -76,9 +75,7 @@
 	</div>
 
 	<!-- Tags -->
-	{#if showTags}
 	<TagsField bind:tags />
-	{/if}
 
 	<!-- Extra Specs -->
 	<fieldset>

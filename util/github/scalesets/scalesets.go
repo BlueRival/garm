@@ -175,6 +175,7 @@ func (s *ScaleSetClient) UpdateRunnerScaleSet(ctx context.Context, runnerScaleSe
 
 	path := fmt.Sprintf("%s/%d", scaleSetEndpoint, runnerScaleSetID)
 
+	runnerScaleSet.Labels = applyDefaultLabelTypes(runnerScaleSet.Labels)
 	body, err := json.Marshal(runnerScaleSet)
 	if err != nil {
 		return params.RunnerScaleSet{}, fmt.Errorf("failed to marshal request: %w", err)
