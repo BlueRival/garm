@@ -283,6 +283,10 @@
 		}
 	}
 
+	// Setup is missing something until a pool or a scale set exists. It is not known before the
+	// first snapshot arrives.
+	$: needsSetup = lastSnapshot !== null && stats.pools + stats.scalesets === 0;
+
 	$: totalInstances = statusBreakdown.active + statusBreakdown.idle + statusBreakdown.offline + statusBreakdown.pending + statusBreakdown.other;
 
 	$: statCards = [
@@ -328,7 +332,7 @@
 		</div>
 		<a
 			href={resolve('/setup')}
-			class="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:focus:ring-offset-gray-900 transition-colors"
+			class="inline-flex items-center px-4 py-2 border rounded-md shadow-sm text-sm font-medium {needsSetup ? 'border-transparent text-white bg-blue-600 hover:bg-blue-700' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700'} focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:focus:ring-offset-gray-900 transition-colors"
 		>
 			<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -456,7 +460,13 @@
 				{/if}
 			</div>
 		{:else}
-			<p class="text-sm text-gray-500 dark:text-gray-400">No instances running. Use the Setup Wizard to create your first runner pool.</p>
+			<p class="text-sm text-gray-500 dark:text-gray-400">
+				{#if needsSetup}
+					No instances running. Use the Setup Wizard to create your first pool or scale set.
+				{:else}
+					No instances running.
+				{/if}
+			</p>
 		{/if}
 	</div>
 
