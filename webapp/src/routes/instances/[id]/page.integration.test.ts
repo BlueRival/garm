@@ -67,6 +67,15 @@ vi.mock('$lib/api/client.js', () => ({
 	}
 }));
 
+vi.mock('$lib/stores/eager-cache.js', () => ({
+	eagerCache: {
+		subscribe: vi.fn((callback: any) => {
+			callback({ scalesets: [] });
+			return () => {};
+		})
+	}
+}));
+
 vi.mock('$lib/stores/websocket.js', () => ({
 	websocketStore: {
 		subscribeToEntity: vi.fn(() => vi.fn())
