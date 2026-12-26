@@ -43,6 +43,7 @@ The workflow `Upstream release` looks every Monday for a new release of cloudbas
 | [#13](https://github.com/BlueRival/garm/issues/13) | GARM accepts a session that GitHub already dropped | not yet |
 | [#18](https://github.com/BlueRival/garm/issues/18) | The dashboard shows the capacity of scale sets | not yet |
 | [#19](https://github.com/BlueRival/garm/issues/19) | The page of a runner shows the name of its scale set | not yet |
+| [#30](https://github.com/BlueRival/garm/issues/30) | The list of runners shows the whole name, and pages below a menu entry mark it | not yet |
 
 The build and release files of this fork ([#5](https://github.com/BlueRival/garm/issues/5)) are `.github/workflows/bluerival.yml`, `.github/workflows/upstream-release.yml` and `scripts/bluerival-build.sh`. They stay here and are not offered.
 

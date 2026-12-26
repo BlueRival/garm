@@ -24,6 +24,11 @@
 		mobileMenuOpen = false;
 	});
 
+	// The page of one scale set belongs to the entry Scale Sets.
+	function isOpen(href: string, path: string): boolean {
+		return path === href || path.startsWith(`${href}/`);
+	}
+
 	onMount(() => {
 		// Listen for system theme changes - theme store handles initialization
 		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -200,7 +205,7 @@
 				<a
 					href={item.href}
 					class="group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-colors duration-200
-						{currentPath === item.href 
+						{isOpen(item.href, currentPath) 
 							? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white' 
 							: 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'}"
 				>
@@ -223,7 +228,7 @@
 					<a
 						href={item.href}
 						class="group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-colors duration-200
-							{currentPath === item.href 
+							{isOpen(item.href, currentPath) 
 								? 'bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-white' 
 								: 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'}"
 					>
@@ -355,7 +360,7 @@
 								href={item.href}
 								on:click={() => mobileMenuOpen = false}
 								class="group flex items-center px-2 py-2 text-base font-medium rounded-md transition-colors duration-200
-									{currentPath === item.href 
+									{isOpen(item.href, currentPath) 
 										? 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white' 
 										: 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'}"
 							>
@@ -379,7 +384,7 @@
 									href={item.href}
 									on:click={() => mobileMenuOpen = false}
 									class="group flex items-center px-2 py-2 text-base font-medium rounded-md transition-colors duration-200
-										{currentPath === item.href 
+										{isOpen(item.href, currentPath) 
 											? 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white' 
 											: 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white'}"
 								>
