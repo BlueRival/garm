@@ -19,7 +19,8 @@ for program in garm garm-cli; do
         -tags osusergo,netgo,sqlite_omit_load_extension \
         -ldflags "-linkmode external -extldflags '-static' -s -w -X github.com/cloudbase/garm/util/appdefaults.Version=$version" \
         -o "release/$program" "./cmd/$program"
-    ldd "release/$program" 2>&1 | grep -q 'not a dynamic executable' || { echo "$program is not static" >&2; exit 1; }
+    # ldd fails for a static program, which is the wanted result.
+    if ldd "release/$program" >/dev/null 2>&1; then echo "$program is not static" >&2; exit 1; fi
     tar -C release --owner=0 --group=0 -czf "release/$program-linux-amd64.tgz" "$program"
 done
 [ "$(release/garm -version)" = "$version" ] || { echo "garm does not report $version" >&2; exit 1; }
