@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	runnerErrors "github.com/cloudbase/garm-provider-common/errors"
 	"github.com/cloudbase/garm/auth"
@@ -139,6 +140,9 @@ func (r *Runner) UpdateScaleSetByID(ctx context.Context, scaleSetID uint, param 
 	if !auth.IsAdmin(ctx) {
 		return params.ScaleSet{}, runnerErrors.ErrUnauthorized
 	}
+	if err := param.Validate(); err != nil {
+		return params.ScaleSet{}, fmt.Errorf("error validating update: %w", err)
+	}
 
 	scaleSet, err := r.store.GetScaleSetByID(ctx, scaleSetID)
 	if err != nil {
@@ -200,6 +204,12 @@ func (r *Runner) UpdateScaleSetByID(ctx context.Context, scaleSetID uint, param 
 		hasUpdates := false
 		if old.Name != newSet.Name {
 			updateParams.Name = newSet.Name
+			hasUpdates = true
+		}
+
+		// The name is a label too, so a new name also needs new labels.
+		if labels := newSet.GitHubLabels(); !slices.Equal(old.GitHubLabels(), labels) {
+			updateParams.Labels = labels
 			hasUpdates = true
 		}
 

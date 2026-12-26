@@ -128,16 +128,8 @@ func (s *sqlDatabase) CreateEntityScaleSet(ctx context.Context, entity params.Fo
 		}
 
 		if len(param.Labels) > 0 {
-			var tags []*Tag
-			for _, val := range param.Labels {
-				t, err := s.getOrCreateTag(tx, val)
-				if err != nil {
-					return fmt.Errorf("error creating tag: %w", err)
-				}
-				tags = append(tags, &t)
-			}
-			if err := tx.Model(&newScaleSet).Association("Tags").Append(tags); err != nil {
-				return fmt.Errorf("error associating tags: %w", err)
+			if err := s.setScaleSetLabels(tx, &newScaleSet, param.Labels); err != nil {
+				return err
 			}
 		}
 
@@ -153,6 +145,22 @@ func (s *sqlDatabase) CreateEntityScaleSet(ctx context.Context, entity params.Fo
 	}
 
 	return dbScaleSet, nil
+}
+
+// setScaleSetLabels replaces the labels of a scale set.
+func (s *sqlDatabase) setScaleSetLabels(tx *gorm.DB, scaleSet *ScaleSet, labels []string) error {
+	tags := make([]*Tag, 0, len(labels))
+	for _, label := range labels {
+		tag, err := s.getOrCreateTag(tx, label)
+		if err != nil {
+			return fmt.Errorf("error creating tag: %w", err)
+		}
+		tags = append(tags, &tag)
+	}
+	if err := tx.Model(scaleSet).Association("Tags").Replace(tags); err != nil {
+		return fmt.Errorf("error replacing tags: %w", err)
+	}
+	return nil
 }
 
 func (s *sqlDatabase) listEntityScaleSets(tx *gorm.DB, entityType params.ForgeEntityType, entityID string, preload ...string) ([]ScaleSet, error) {
@@ -421,6 +429,14 @@ func (s *sqlDatabase) updateScaleSet(tx *gorm.DB, scaleSet ScaleSet, param param
 			return params.ScaleSet{}, 0, fmt.Errorf("error saving database entry: %w", q.Error)
 		}
 		rowsAffected = q.RowsAffected
+	}
+
+	if param.Labels != nil {
+		if err := s.setScaleSetLabels(tx, &scaleSet, *param.Labels); err != nil {
+			return params.ScaleSet{}, 0, err
+		}
+		// A change of labels alone must be announced too.
+		rowsAffected = max(rowsAffected, 1)
 	}
 
 	// Reload to get the updated values

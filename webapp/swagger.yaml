@@ -2906,6 +2906,14 @@ definitions:
             image:
                 type: string
                 x-go-name: Image
+            labels:
+                description: |-
+                    Labels replaces the labels of the scale set. An empty list removes them
+                    all. The name of the scale set is always a label and is not in the list.
+                items:
+                    type: string
+                type: array
+                x-go-name: Labels
             max_runners:
                 format: uint64
                 type: integer

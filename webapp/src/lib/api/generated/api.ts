@@ -4385,6 +4385,12 @@ export interface UpdateScaleSetParams {
      */
     'image'?: string;
     /**
+     * Labels replaces the labels of the scale set. An empty list removes them all. The name of the scale set is always a label and is not in the list.
+     * @type {Array<string>}
+     * @memberof UpdateScaleSetParams
+     */
+    'labels'?: Array<string>;
+    /**
      * 
      * @type {number}
      * @memberof UpdateScaleSetParams

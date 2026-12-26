@@ -569,6 +569,19 @@ func (s *WatcherStoreTestSuite) TestScaleSetWatcher() {
 		s.T().Fatal("expected payload not received")
 	}
 
+	// A change of labels alone must reach the workers too.
+	_, err = s.store.UpdateEntityScaleSet(s.ctx, entity, scaleSet.ID, params.UpdateScaleSetParams{Labels: &[]string{"gpu"}}, nil)
+	s.Require().NoError(err)
+	select {
+	case event := <-consumer.Watch():
+		asScaleSet, ok := event.Payload.(params.ScaleSet)
+		s.Require().True(ok)
+		s.Require().Len(asScaleSet.Tags, 1)
+		s.Require().Equal("gpu", asScaleSet.Tags[0].Name)
+	case <-time.After(1 * time.Second):
+		s.T().Fatal("expected payload not received")
+	}
+
 	err = s.store.SetScaleSetLastMessageID(s.ctx, updatedScaleSet.ID, 99)
 	s.Require().NoError(err)
 
