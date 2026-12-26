@@ -6,6 +6,8 @@
 
 # GitHub Actions Runner Manager (GARM)
 
+> This is the BlueRival fork of [cloudbase/garm](https://github.com/cloudbase/garm). [FORK.md](FORK.md) lists what is different and how the two stay in step.
+
 [![Go Tests](https://github.com/cloudbase/garm/actions/workflows/go-tests.yml/badge.svg)](https://github.com/cloudbase/garm/actions/workflows/go-tests.yml)
 [![slack](https://img.shields.io/badge/slack-garm-brightgreen.svg?logo=slack)](https://inviter.co/garm)
 [![awesome-runners](https://img.shields.io/badge/listed%20on-awesome--runners-blue.svg)](https://github.com/jonico/awesome-runners)
