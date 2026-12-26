@@ -67,6 +67,15 @@ vi.mock('$lib/api/client.js', () => ({
 	}
 }));
 
+vi.mock('$lib/stores/eager-cache.js', () => ({
+	eagerCache: {
+		subscribe: vi.fn((callback: any) => {
+			callback({ scalesets: [] });
+			return () => {};
+		})
+	}
+}));
+
 vi.mock('$lib/stores/websocket.js', () => ({
 	websocketStore: {
 		subscribeToEntity: vi.fn(() => vi.fn())
@@ -234,7 +243,7 @@ describe('Comprehensive Integration Tests for Instance Details Page', () => {
 
 			await waitFor(() => {
 				// Should have pool navigation link
-				const poolLink = screen.getByRole('link', { name: 'pool-123' });
+				const poolLink = screen.getByRole('link', { name: 'Pool: pool-123' });
 				expect(poolLink).toBeInTheDocument();
 				expect(poolLink).toHaveAttribute('href', '/pools/pool-123');
 			});
@@ -251,8 +260,8 @@ describe('Comprehensive Integration Tests for Instance Details Page', () => {
 			render(InstanceDetailsPage);
 
 			await waitFor(() => {
-				// Should have scale set navigation link
-				const scaleSetLink = screen.getByRole('link', { name: 'scaleset-456' });
+				// The ID stands in for the name until the scale sets are loaded
+				const scaleSetLink = screen.getByRole('link', { name: 'Scale Set: scaleset-456' });
 				expect(scaleSetLink).toBeInTheDocument();
 				expect(scaleSetLink).toHaveAttribute('href', '/scalesets/scaleset-456');
 			});
