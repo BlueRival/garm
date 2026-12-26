@@ -21,6 +21,9 @@ describe('InstancePoolCell', () => {
 		await tick();
 		expect(link).toHaveTextContent('Scale Set: linux-small');
 		expect(link).toHaveAttribute('href', '/scalesets/13');
+		// In a narrow column the name goes on in the next line.
+		expect(link).toHaveClass('break-words');
+		expect(link).not.toHaveClass('truncate');
 	});
 
 	it('shows the pool of a pool runner', () => {

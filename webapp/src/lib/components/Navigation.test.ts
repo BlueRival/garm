@@ -46,4 +46,12 @@ describe('Navigation', () => {
 			expect(new Set(links)).toEqual(new Set([path]));
 		}
 	});
+
+	it('highlights the menu entry of a page below it', async () => {
+		render(Navigation);
+		for (const [path, entry] of [['/scalesets/45', '/scalesets'], ['/instances/gh-1', '/instances'], ['/', '/']]) {
+			await open(path);
+			expect(new Set(highlighted())).toEqual(new Set([entry]));
+		}
+	});
 });
