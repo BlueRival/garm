@@ -122,3 +122,19 @@ func TestListenerPollsAgainWhenTheOfferChanges(t *testing.T) {
 	require.Equal(t, "2", nextPoll(t, polls))
 	require.Empty(t, polls)
 }
+
+func TestListenerStartsOverOnAnotherScaleSet(t *testing.T) {
+	w := workerWith(0, 0, 2)
+	w.scaleSet.ScaleSetID, w.scaleSet.LastMessageID = 1, 7
+	l := newListener(context.Background(), w)
+	require.Equal(t, int64(7), l.lastMessageID)
+
+	// The number in the scale set can be behind the one of the listener.
+	l.lastMessageID = 8
+	l.followScaleSet(w.scaleSet)
+	require.Equal(t, int64(8), l.lastMessageID)
+
+	w.scaleSet.ScaleSetID, w.scaleSet.LastMessageID = 2, 0
+	l.followScaleSet(w.scaleSet)
+	require.Equal(t, int64(0), l.lastMessageID)
+}

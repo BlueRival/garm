@@ -21,6 +21,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,9 +45,9 @@ const apiBasePath = "/api/v3"
 type fakeGithub struct {
 	actionsServiceStatus int
 	deleteStatus         int
-	updateStatus         int
-	// updates receives the body of each update of a scale set.
-	updates *[]string
+	createStatus         int
+	// requests receives the method and body of each change of a scale set.
+	requests *[]string
 }
 
 func (f fakeGithub) serve(t *testing.T) *httptest.Server {
@@ -64,16 +65,30 @@ func (f fakeGithub) serve(t *testing.T) *httptest.Server {
 		}
 		fmt.Fprintf(w, `{"url": %q, "token": "actions-token"}`, srv.URL+"/pipeline")
 	})
-	mux.HandleFunc("DELETE /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("DELETE /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if f.requests != nil {
+			*f.requests = append(*f.requests, "DELETE "+r.PathValue("id"))
+		}
 		w.WriteHeader(f.deleteStatus)
 	})
-	mux.HandleFunc("PATCH /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		*f.updates = append(*f.updates, string(body))
-		if f.updateStatus != 0 {
-			w.WriteHeader(f.updateStatus)
+	record := func(r *http.Request) {
+		if f.requests != nil {
+			body, _ := io.ReadAll(r.Body)
+			*f.requests = append(*f.requests, r.Method+" "+string(body))
 		}
+	}
+	// GitHub answers an update of the labels with success and keeps the old ones.
+	mux.HandleFunc("PATCH /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
 		fmt.Fprint(w, `{}`)
+	})
+	mux.HandleFunc("POST /pipeline/_apis/runtime/runnerscalesets", func(w http.ResponseWriter, r *http.Request) {
+		record(r)
+		if f.createStatus != 0 {
+			w.WriteHeader(f.createStatus)
+			return
+		}
+		fmt.Fprint(w, `{"id": 2}`)
 	})
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -165,28 +180,53 @@ func TestDeleteScaleSetByID(t *testing.T) {
 
 func TestUpdateScaleSetLabels(t *testing.T) {
 	list := func(labels ...string) *[]string { return &labels }
+	yes := true
+	kept := []string{"linux", "x64"}
 	tests := []struct {
 		name         string
 		param        params.UpdateScaleSetParams
-		updateStatus int
-		sent         []string // nil when GitHub must not be asked
+		enabled      bool
+		runner       bool
+		deleteStatus int
+		createStatus int
+		methods      []string
+		sent         []string // the labels of the scale set that GitHub was asked to create
 		stored       []string
+		scaleSetID   int
 		wantErr      bool
 	}{
-		{name: "replaced", param: params.UpdateScaleSetParams{Labels: list("linux", "gpu")}, sent: []string{"test-scaleset", "linux", "gpu"}, stored: []string{"linux", "gpu"}},
-		{name: "all removed", param: params.UpdateScaleSetParams{Labels: list()}, sent: []string{"test-scaleset"}, stored: []string{}},
-		{name: "unchanged", param: params.UpdateScaleSetParams{Labels: list("linux", "x64")}, stored: []string{"linux", "x64"}},
-		{name: "not named", param: params.UpdateScaleSetParams{Flavor: "other"}, stored: []string{"linux", "x64"}},
-		{name: "a new name is a new label", param: params.UpdateScaleSetParams{Name: "renamed"}, sent: []string{"renamed", "linux", "x64"}, stored: []string{"linux", "x64"}},
-		{name: "empty label", param: params.UpdateScaleSetParams{Labels: list("linux", " ")}, stored: []string{"linux", "x64"}, wantErr: true},
-		{name: "refused by GitHub", param: params.UpdateScaleSetParams{Labels: list("gpu")}, updateStatus: http.StatusInternalServerError, sent: []string{"test-scaleset", "gpu"}, stored: []string{"linux", "x64"}, wantErr: true},
+		{name: "replaced", param: params.UpdateScaleSetParams{Labels: list("linux", "gpu")}, methods: []string{"DELETE", "POST"}, sent: []string{"test-scaleset", "linux", "gpu"}, stored: []string{"linux", "gpu"}, scaleSetID: 2},
+		{name: "replaced and enabled at once", param: params.UpdateScaleSetParams{Labels: list("gpu"), Enabled: &yes}, methods: []string{"DELETE", "POST"}, sent: []string{"test-scaleset", "gpu"}, stored: []string{"gpu"}, scaleSetID: 2},
+		{name: "all removed", param: params.UpdateScaleSetParams{Labels: list()}, methods: []string{"DELETE", "POST"}, sent: []string{"test-scaleset"}, stored: []string{}, scaleSetID: 2},
+		{name: "a new name is a new label", param: params.UpdateScaleSetParams{Name: "renamed"}, methods: []string{"DELETE", "POST"}, sent: []string{"renamed", "linux", "x64"}, stored: kept, scaleSetID: 2},
+		{name: "already gone from GitHub", param: params.UpdateScaleSetParams{Labels: list("gpu")}, deleteStatus: http.StatusNotFound, methods: []string{"DELETE", "POST"}, sent: []string{"test-scaleset", "gpu"}, stored: []string{"gpu"}, scaleSetID: 2},
+		{name: "unchanged", param: params.UpdateScaleSetParams{Labels: list("linux", "x64")}, enabled: true, stored: kept, scaleSetID: 1},
+		{name: "in another order", param: params.UpdateScaleSetParams{Labels: list("x64", "linux")}, enabled: true, stored: kept, scaleSetID: 1},
+		{name: "not named", param: params.UpdateScaleSetParams{Flavor: "other"}, enabled: true, stored: kept, scaleSetID: 1},
+		{name: "empty label", param: params.UpdateScaleSetParams{Labels: list("linux", " ")}, stored: kept, scaleSetID: 1, wantErr: true},
+		{name: "scale set is enabled", param: params.UpdateScaleSetParams{Labels: list("gpu")}, enabled: true, stored: kept, scaleSetID: 1, wantErr: true},
+		{name: "scale set has runners", param: params.UpdateScaleSetParams{Labels: list("gpu")}, runner: true, stored: kept, scaleSetID: 1, wantErr: true},
+		{name: "GitHub fails the delete", param: params.UpdateScaleSetParams{Labels: list("gpu")}, deleteStatus: http.StatusInternalServerError, methods: []string{"DELETE"}, stored: kept, scaleSetID: 1, wantErr: true},
+		{name: "GitHub fails the create", param: params.UpdateScaleSetParams{Labels: list("gpu")}, createStatus: http.StatusInternalServerError, methods: []string{"DELETE", "POST"}, sent: []string{"test-scaleset", "gpu"}, stored: kept, scaleSetID: 1, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			updates := []string{}
-			ctx, db, scaleSet := scaleSetOn(t, fakeGithub{updateStatus: tt.updateStatus, updates: &updates}, "linux", "x64")
+			requests := []string{}
+			if tt.deleteStatus == 0 {
+				tt.deleteStatus = http.StatusNoContent
+			}
+			ctx, db, scaleSet := scaleSetOn(t, fakeGithub{deleteStatus: tt.deleteStatus, createStatus: tt.createStatus, requests: &requests}, kept...)
+			entity, err := scaleSet.GetEntity()
+			require.NoError(t, err)
+			_, err = db.UpdateEntityScaleSet(ctx, entity, scaleSet.ID, params.UpdateScaleSetParams{Enabled: &tt.enabled}, nil)
+			require.NoError(t, err)
+			require.NoError(t, db.SetScaleSetLastMessageID(ctx, scaleSet.ID, 7))
+			if tt.runner {
+				_, err = db.CreateScaleSetInstance(ctx, scaleSet.ID, params.CreateInstanceParams{Name: "runner-1", OSType: "linux", OSArch: "amd64"})
+				require.NoError(t, err)
+			}
 
-			_, err := (&Runner{ctx: ctx, store: db}).UpdateScaleSetByID(ctx, scaleSet.ID, tt.param)
+			_, err = (&Runner{ctx: ctx, store: db}).UpdateScaleSetByID(ctx, scaleSet.ID, tt.param)
 			require.Equal(t, tt.wantErr, err != nil, "%v", err)
 
 			after, err := db.GetScaleSetByID(ctx, scaleSet.ID)
@@ -196,19 +236,30 @@ func TestUpdateScaleSetLabels(t *testing.T) {
 				stored = append(stored, tag.Name)
 			}
 			require.ElementsMatch(t, tt.stored, stored)
+			require.Equal(t, tt.scaleSetID, after.ScaleSetID)
+			// The messages of a new scale set are counted from the start.
+			wantMessage := int64(7)
+			if tt.scaleSetID == 2 {
+				wantMessage = 0
+			}
+			require.Equal(t, wantMessage, after.LastMessageID)
 
-			if tt.sent == nil {
-				require.Empty(t, updates)
-				return
-			}
-			require.NotEmpty(t, updates)
-			var update params.RunnerScaleSet
-			require.NoError(t, json.Unmarshal([]byte(updates[0]), &update))
+			methods := []string{}
 			sent := []string{}
-			for _, label := range update.Labels {
-				require.Equal(t, "System", label.Type)
-				sent = append(sent, label.Name)
+			for _, request := range requests {
+				method, body, _ := strings.Cut(request, " ")
+				methods = append(methods, method)
+				if method != http.MethodPost {
+					continue
+				}
+				var created params.RunnerScaleSet
+				require.NoError(t, json.Unmarshal([]byte(body), &created))
+				for _, label := range created.Labels {
+					require.Equal(t, "System", label.Type)
+					sent = append(sent, label.Name)
+				}
 			}
+			require.ElementsMatch(t, tt.methods, methods)
 			require.ElementsMatch(t, tt.sent, sent)
 		})
 	}

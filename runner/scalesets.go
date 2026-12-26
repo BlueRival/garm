@@ -24,6 +24,7 @@ import (
 	runnerErrors "github.com/cloudbase/garm-provider-common/errors"
 	"github.com/cloudbase/garm/auth"
 	"github.com/cloudbase/garm/params"
+	"github.com/cloudbase/garm/runner/common"
 	"github.com/cloudbase/garm/util/appdefaults"
 	"github.com/cloudbase/garm/util/github"
 	"github.com/cloudbase/garm/util/github/scalesets"
@@ -199,20 +200,15 @@ func (r *Runner) UpdateScaleSetByID(ctx context.Context, scaleSetID uint, param 
 		return params.ScaleSet{}, fmt.Errorf("error getting scaleset client: %w", err)
 	}
 
+	var replacement int
 	callback := func(old, newSet params.ScaleSet) error {
+		if !sameLabels(old, newSet) {
+			replacement, err = replaceScaleSetOnGitHub(ctx, ghCli, scalesetCli, old, newSet)
+			return err
+		}
+
 		updateParams := params.RunnerScaleSet{}
 		hasUpdates := false
-		if old.Name != newSet.Name {
-			updateParams.Name = newSet.Name
-			hasUpdates = true
-		}
-
-		// The name is a label too, so a new name also needs new labels.
-		if labels := newSet.GitHubLabels(); !slices.Equal(old.GitHubLabels(), labels) {
-			updateParams.Labels = labels
-			hasUpdates = true
-		}
-
 		if old.GitHubRunnerGroup != newSet.GitHubRunnerGroup {
 			runnerGroup, err := scalesetCli.GetRunnerGroupByName(ctx, newSet.GitHubRunnerGroup)
 			if err != nil {
@@ -237,10 +233,66 @@ func (r *Runner) UpdateScaleSetByID(ctx context.Context, scaleSetID uint, param 
 	}
 
 	newScaleSet, err := r.store.UpdateEntityScaleSet(ctx, entity, scaleSetID, param, callback)
+	if err == nil && replacement != 0 {
+		newScaleSet, err = r.store.UpdateEntityScaleSet(ctx, entity, scaleSetID, params.UpdateScaleSetParams{ScaleSetID: replacement}, nil)
+	}
 	if err != nil {
+		if replacement != 0 {
+			// Without its ID we cannot use the new scale set. The worker creates a missing one.
+			if innerErr := scalesetCli.DeleteRunnerScaleSet(ctx, replacement); innerErr != nil {
+				slog.With(slog.Any("error", innerErr)).ErrorContext(ctx, "failed to cleanup scale set")
+			}
+		}
 		return params.ScaleSet{}, fmt.Errorf("error updating pool: %w", err)
 	}
 	return newScaleSet, nil
+}
+
+// sameLabels tells whether GitHub knows both scale sets by the same labels. The name is one of them.
+func sameLabels(a, b params.ScaleSet) bool {
+	names := func(set params.ScaleSet) []string {
+		list := []string{}
+		for _, label := range set.GitHubLabels() {
+			list = append(list, label.Name)
+		}
+		slices.Sort(list)
+		return list
+	}
+	return slices.Equal(names(a), names(b))
+}
+
+// replaceScaleSetOnGitHub deletes the old scale set, creates the new one, and returns its ID.
+// GitHub sets the labels of a scale set only when it is created. It answers a later change with
+// success and ignores it: https://github.com/actions/scaleset/issues/140
+func replaceScaleSetOnGitHub(ctx context.Context, ghCli common.GithubClient, scalesetCli *scalesets.ScaleSetClient, old, newSet params.ScaleSet) (int, error) {
+	if old.Enabled {
+		return 0, runnerErrors.NewBadRequestError("the name and labels of an enabled scale set cannot change; disable it first")
+	}
+	if len(old.Instances) > 0 {
+		return 0, runnerErrors.NewBadRequestError("the name and labels of a scale set with runners cannot change; wait until its runners are gone")
+	}
+
+	runnerGroupID, err := ghCli.GetEntityRunnerGroupIDByName(ctx, newSet.GitHubRunnerGroup)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get github runner group: %w", err)
+	}
+	if err := scalesetCli.DeleteRunnerScaleSet(ctx, old.ScaleSetID); err != nil && !errors.Is(err, runnerErrors.ErrNotFound) {
+		return 0, fmt.Errorf("error deleting scale set from github: %w", err)
+	}
+	created, err := scalesetCli.CreateRunnerScaleSet(ctx, &params.RunnerScaleSet{
+		Name:          newSet.Name,
+		RunnerGroupID: runnerGroupID,
+		Labels:        newSet.GitHubLabels(),
+		RunnerSetting: params.RunnerSetting{
+			Ephemeral:     true,
+			DisableUpdate: newSet.DisableUpdate,
+		},
+		Enabled: &newSet.Enabled,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("error creating runner scale set: %w", err)
+	}
+	return created.ID, nil
 }
 
 func (r *Runner) CreateEntityScaleSet(ctx context.Context, entityType params.ForgeEntityType, entityID string, param params.CreateScaleSetParams) (scaleSetRet params.ScaleSet, err error) {

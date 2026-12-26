@@ -44,6 +44,7 @@ func newListener(ctx context.Context, scaleSetHelper scaleSetHelper) *scaleSetLi
 	return &scaleSetListener{
 		ctx:            ctx,
 		scaleSetHelper: scaleSetHelper,
+		scaleSetID:     scaleSetHelper.GetScaleSet().ScaleSetID,
 		lastMessageID:  scaleSetHelper.GetScaleSet().LastMessageID,
 	}
 }
@@ -59,6 +60,8 @@ type scaleSetListener struct {
 	listenerCtx   context.Context
 	cancelFunc    context.CancelFunc
 	lastMessageID int64
+	// scaleSetID is the scale set on GitHub that lastMessageID belongs to.
+	scaleSetID int
 
 	scaleSetHelper scaleSetHelper
 	messageSession *scalesets.MessageSession
@@ -67,6 +70,15 @@ type scaleSetListener struct {
 	running    atomic.Bool
 	quit       chan struct{}
 	loopExited chan struct{}
+}
+
+// followScaleSet starts over with the messages when GARM replaced the scale set on GitHub.
+func (l *scaleSetListener) followScaleSet(scaleSet params.ScaleSet) {
+	if scaleSet.ScaleSetID == l.scaleSetID {
+		return
+	}
+	l.scaleSetID = scaleSet.ScaleSetID
+	l.lastMessageID = scaleSet.LastMessageID
 }
 
 func (l *scaleSetListener) Start() error {
@@ -90,6 +102,7 @@ func (l *scaleSetListener) Start() error {
 	l.cancelFunc = listenCancelFunc
 
 	scaleSet := l.scaleSetHelper.GetScaleSet()
+	l.followScaleSet(scaleSet)
 	scaleSetClient, err := l.scaleSetHelper.GetScaleSetClient()
 	if err != nil {
 		return fmt.Errorf("getting scale set client: %w", err)
