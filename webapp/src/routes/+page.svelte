@@ -29,7 +29,7 @@
 		metricsConnection = state;
 	});
 
-	$: metricsConnected = $metricsStore !== null;
+	$: metricsConnected = metricsConnection === 'connected';
 
 	$: {
 		if (!controllerInfo || $eagerCache.loaded.controllerInfo) {
