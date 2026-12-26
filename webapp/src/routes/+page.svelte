@@ -19,7 +19,7 @@
 
 	let statusBreakdown = { active: 0, idle: 0, offline: 0, pending: 0, other: 0 };
 	let entityList: Array<{ type: string; name: string; id: string; poolCount: number; scaleSetCount: number; healthy: boolean; href: string }> = [];
-	let poolCapacity: Array<{ id: string; name: string; provider: string; osType: string; current: number; max: number; utilization: number; href: string }> = [];
+	let capacity: Array<{ name: string; provider: string; osType: string; current: number; max: number; utilization: number; href: string }> = [];
 
 	let controllerInfo: ControllerInfo | null = null;
 	let unsubscribeWebsockets: (() => void)[] = [];
@@ -60,10 +60,10 @@
 		return groups;
 	}
 
-	function getPoolDisplayName(p: MetricsPool): string {
+	function getCapacityName(p: MetricsPool | MetricsScaleSet): string {
 		const entity = p.repo_name || p.org_name || p.enterprise_name || p.forge_instance_name || '';
-		const shortId = (p.id || '').slice(0, 8);
-		return entity ? `${entity} / ${shortId}` : shortId || 'Unknown';
+		const own = 'name' in p ? p.name : String(p.id || '').slice(0, 8);
+		return entity && own ? `${entity} / ${own}` : own || entity || 'Unknown';
 	}
 
 	function entityHref(type: string, id: string): string {
@@ -90,21 +90,20 @@
 			.slice(0, 5);
 	}
 
-	function buildPoolCapacityFromSnapshot(snap: MetricsSnapshot) {
-		return snap.pools
+	function buildCapacityFromSnapshot(snap: MetricsSnapshot) {
+		return [...snap.pools, ...snap.scale_sets]
 			.filter(p => p.enabled)
 			.map(p => {
 				const current = sumRunnerCounts(p.runner_counts);
 				const max = p.max_runners || 0;
 				return {
-					id: p.id || '',
-					name: getPoolDisplayName(p),
+					name: getCapacityName(p),
 					provider: p.provider_name || '',
 					osType: p.os_type || '',
 					current,
 					max,
 					utilization: max ? current / max : 0,
-					href: resolve(`/pools/${p.id}`)
+					href: 'name' in p ? resolve(`/scalesets/${p.id}`) : resolve(`/pools/${p.id}`)
 				};
 			})
 			.sort((a, b) => b.utilization - a.utilization)
@@ -148,7 +147,7 @@
 		stats = newStats;
 		statusBreakdown = computeStatusFromSnapshot(snap);
 		entityList = buildEntityListFromSnapshot(snap);
-		poolCapacity = buildPoolCapacityFromSnapshot(snap);
+		capacity = buildCapacityFromSnapshot(snap);
 	}
 
 	function handleCountEvent(key: keyof typeof stats) {
@@ -181,12 +180,11 @@
 	function handleInstanceEvent(event: WebSocketEvent) {
 		handleCountEvent('instances')(event);
 		if (event.payload) {
-			const poolId = event.payload.pool_id;
-			if (!poolId) return;
-			patchSnapshot(snap => ({
-				...snap,
-				pools: snap.pools.map(p => {
-					if (p.id !== poolId) return p;
+			const { pool_id: poolId, scale_set_id: scaleSetId } = event.payload;
+			if (!poolId && !scaleSetId) return;
+			const patch = <T extends MetricsPool | MetricsScaleSet>(items: T[], id: T['id'] | undefined): T[] =>
+				items.map(p => {
+					if (!id || p.id !== id) return p;
 					const counts = { ...p.runner_counts };
 					const status = event.payload.status || 'unknown';
 					if (event.operation === 'create') {
@@ -202,7 +200,11 @@
 						counts[status] = (counts[status] || 0);
 					}
 					return { ...p, runner_counts: counts };
-				})
+				});
+			patchSnapshot(snap => ({
+				...snap,
+				pools: patch(snap.pools, poolId),
+				scale_sets: patch(snap.scale_sets, scaleSetId)
 			}));
 		}
 	}
@@ -511,16 +513,20 @@
 			{/if}
 		</div>
 
-		<!-- Pool Capacity -->
+		<!-- Capacity of the pools and scale sets -->
 		<div class="bg-white dark:bg-gray-800 shadow rounded-lg p-5">
 			<div class="flex items-center justify-between mb-4">
-				<h3 class="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Pool Capacity</h3>
-				<a href={resolve('/pools')} class="text-xs text-blue-600 dark:text-blue-400 hover:underline">View All</a>
+				<h3 class="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Capacity</h3>
+				<div class="flex space-x-2 text-xs">
+					<a href={resolve('/pools')} class="text-blue-600 dark:text-blue-400 hover:underline">Pools</a>
+					<span class="text-gray-300 dark:text-gray-600">|</span>
+					<a href={resolve('/scalesets')} class="text-blue-600 dark:text-blue-400 hover:underline">Scale Sets</a>
+				</div>
 			</div>
 
-			{#if poolCapacity.length > 0}
+			{#if capacity.length > 0}
 				<div class="space-y-3">
-					{#each poolCapacity as pool}
+					{#each capacity as pool}
 						<a href={pool.href} class="block p-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors group">
 							<div class="flex items-center justify-between mb-1.5">
 								<span class="text-sm font-medium text-gray-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">{pool.name}</span>
@@ -540,7 +546,7 @@
 					{/each}
 				</div>
 			{:else}
-				<p class="text-sm text-gray-500 dark:text-gray-400 py-4 text-center">No active pools.</p>
+				<p class="text-sm text-gray-500 dark:text-gray-400 py-4 text-center">No active pools or scale sets.</p>
 			{/if}
 		</div>
 	</div>
