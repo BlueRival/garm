@@ -829,9 +829,24 @@ type UpdateScaleSetParams struct {
 	ExtendedState     *string        `json:"extended_state"`
 	TemplateID        *uint          `json:"template_id,omitempty"`
 	ScaleSetID        int            `json:"-"`
+	// Labels replaces the labels of the scale set. An empty list removes them
+	// all. The name of the scale set is always a label and is not in the list.
+	Labels *[]string `json:"labels,omitempty"`
 	// ProxyID is the ID of the proxy definition runners in this scale set
 	// will use. Setting it to 0 removes the proxy from the scale set.
 	ProxyID *uint `json:"proxy_id,omitempty"`
+}
+
+func (u UpdateScaleSetParams) Validate() error {
+	if u.Labels == nil {
+		return nil
+	}
+	for _, label := range *u.Labels {
+		if strings.TrimSpace(label) == "" {
+			return runnerErrors.NewBadRequestError("a label cannot be empty")
+		}
+	}
+	return nil
 }
 
 // swagger:model CreateGiteaEndpointParams

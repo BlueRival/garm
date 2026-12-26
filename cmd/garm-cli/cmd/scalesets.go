@@ -246,8 +246,7 @@ var scaleSetAddCmd = &cobra.Command{
 		}
 
 		if cmd.Flags().Changed("labels") {
-			labels := strings.Split(scalesetLabels, ",")
-			newScaleSetParams.Labels = labels
+			newScaleSetParams.Labels = splitLabels(scalesetLabels)
 		}
 
 		if cmd.Flags().Changed("extra-specs") {
@@ -329,6 +328,17 @@ var scaleSetAddCmd = &cobra.Command{
 	},
 }
 
+// splitLabels reads a comma separated list. An empty text gives an empty list.
+func splitLabels(list string) []string {
+	labels := []string{}
+	for label := range strings.SplitSeq(list, ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	return labels
+}
+
 var scaleSetUpdateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Update one scale set",
@@ -380,6 +390,11 @@ explicitly remove them using the runner delete command.
 
 		if cmd.Flags().Changed("name") {
 			scaleSetUpdateParams.Name = scalesetName
+		}
+
+		if cmd.Flags().Changed("labels") {
+			labels := splitLabels(scalesetLabels)
+			scaleSetUpdateParams.Labels = &labels
 		}
 
 		if cmd.Flags().Changed("flavor") {
@@ -630,6 +645,7 @@ func init() {
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetImage, "image", "", "The provider-specific image name to use for runners in this scale set.")
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetFlavor, "flavor", "", "The flavor to use for the runners in this scale set.")
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetName, "name", "", "The name of the scale set. This option is mandatory.")
+	scaleSetUpdateCmd.Flags().StringVar(&scalesetLabels, "labels", "", "A comma separated list of labels that replaces the labels of this scale set. An empty value removes them all.")
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetOSType, "os-type", "linux", "Operating system type (windows, linux, etc).")
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetOSArch, "os-arch", "amd64", "Operating system architecture (amd64, arm, etc).")
 	scaleSetUpdateCmd.Flags().StringVar(&scalesetRunnerPrefix, "runner-prefix", "", "The name prefix to use for runners in this scale set.")

@@ -49,7 +49,7 @@ Scale sets require a `--name` that must be unique within a runner group. Since G
 --labels=ubuntu,generic,gpu
 ```
 
-> **Important:** Labels can only be set at creation time. They **cannot be updated** after the scale set is created. If you need different labels, delete and re-create the scale set.
+Change the labels later with `garm-cli scaleset update <SCALESET_ID> --labels=ubuntu,gpu`. The list replaces the old one, and an empty value (`--labels=""`) removes all labels. The name of the scale set always stays a label.
 
 Scale sets can be attached to `--repo`, `--org`, or `--enterprise`, just like pools.
 
@@ -80,6 +80,10 @@ To limit what all scale sets on one provider run together, see [Limiting what ru
 ```bash
 garm-cli scaleset runner list <SCALESET_ID>
 ```
+
+### Runners whose instance is gone
+
+Every 5 minutes GARM compares the runners of a scale set with the instances its provider lists. A runner whose instance was removed outside GARM is removed from GitHub and from GARM, and a new one is made if a job still waits. An instance that GARM does not know is removed from the provider.
 
 ### Rotate idle runners
 

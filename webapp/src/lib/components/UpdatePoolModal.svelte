@@ -41,9 +41,7 @@
 	let githubRunnerGroup = pool['github-runner-group'] || '';
 	let enabled = pool.enabled;
 	let enableShell = pool.enable_shell ?? false;
-	let tags: string[] = poolType === 'pool'
-		? ((pool as Pool).tags || []).map(tag => tag.name || '').filter(Boolean)
-		: [];
+	let tags: string[] = (pool.tags || []).map(tag => tag.name || '').filter(Boolean);
 	let extraSpecs = '{}';
 	let selectedTemplate: number | undefined = (pool as any).template_id;
 	let selectedProxy: number | undefined = pool.proxy_id || undefined;
@@ -283,6 +281,7 @@
 				const ss = pool as ScaleSet;
 				const params: UpdateScaleSetParams = {
 					name: name !== ss.name ? name : undefined,
+					labels: JSON.stringify(tags) !== JSON.stringify((ss.tags || []).map(tag => tag.name || '').filter(Boolean)) ? tags : undefined,
 					image: image !== ss.image ? image : undefined,
 					flavor: flavor !== ss.flavor ? flavor : undefined,
 					max_runners: maxRunners !== ss.max_runners ? maxRunners : undefined,
@@ -440,7 +439,6 @@
 				bind:enableShell
 				{entityAgentMode}
 				{enabledLabel}
-				showTags={isPool}
 				showPriority={isPool}
 				idPrefix="update-{poolType}"
 				on:enableAgentMode={() => showEntityUpdateModal = true}

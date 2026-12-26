@@ -338,6 +338,10 @@ func (i *instanceManager) getProviderBaseParams() (common.ProviderBaseParams, er
 	}
 
 	return common.ProviderBaseParams{
+		PoolInfo: params.Pool{
+			ID:         i.pseudoPoolID(),
+			ExtraSpecs: i.scaleSet.ExtraSpecs,
+		},
 		ControllerInfo: info,
 		EntityType:     i.scaleSetEntity.EntityType,
 		EntityID:       i.scaleSetEntity.ID,

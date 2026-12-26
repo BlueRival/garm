@@ -16,7 +16,9 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,6 +27,7 @@ import (
 
 	runnerErrors "github.com/cloudbase/garm-provider-common/errors"
 	"github.com/cloudbase/garm/database"
+	dbCommon "github.com/cloudbase/garm/database/common"
 	garmTesting "github.com/cloudbase/garm/internal/testing"
 	"github.com/cloudbase/garm/params"
 )
@@ -41,6 +44,9 @@ const apiBasePath = "/api/v3"
 type fakeGithub struct {
 	actionsServiceStatus int
 	deleteStatus         int
+	updateStatus         int
+	// updates receives the body of each update of a scale set.
+	updates *[]string
 }
 
 func (f fakeGithub) serve(t *testing.T) *httptest.Server {
@@ -61,9 +67,51 @@ func (f fakeGithub) serve(t *testing.T) *httptest.Server {
 	mux.HandleFunc("DELETE /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(f.deleteStatus)
 	})
+	mux.HandleFunc("PATCH /pipeline/_apis/runtime/runnerscalesets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		*f.updates = append(*f.updates, string(body))
+		if f.updateStatus != 0 {
+			w.WriteHeader(f.updateStatus)
+		}
+		fmt.Fprint(w, `{}`)
+	})
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// scaleSetOn returns a database with one scale set, whose repository is on the given GitHub.
+func scaleSetOn(t *testing.T, fake fakeGithub, labels ...string) (context.Context, dbCommon.Store, params.ScaleSet) {
+	t.Helper()
+	srv := fake.serve(t)
+
+	db, err := database.NewDatabase(context.Background(), garmTesting.GetTestSqliteDBConfig(t))
+	require.NoError(t, err)
+	ctx := garmTesting.ImpersonateAdminContext(context.Background(), db, t)
+
+	endpoint, err := db.CreateGithubEndpoint(ctx, params.CreateGithubEndpointParams{
+		Name:          "fake-github",
+		APIBaseURL:    srv.URL + apiBasePath + "/",
+		UploadBaseURL: srv.URL + "/api/uploads/",
+		BaseURL:       srv.URL,
+	})
+	require.NoError(t, err)
+	creds := garmTesting.CreateTestGithubCredentials(ctx, "fake-github-creds", db, t, endpoint)
+	repo, err := db.CreateRepository(ctx, "test-owner", "test-repo", creds, "secret", params.PoolBalancerTypeRoundRobin, false)
+	require.NoError(t, err)
+	entity, err := repo.GetEntity()
+	require.NoError(t, err)
+	scaleSet, err := db.CreateEntityScaleSet(ctx, entity, params.CreateScaleSetParams{
+		Name:         "test-scaleset",
+		ScaleSetID:   1,
+		ProviderName: "test-provider",
+		MaxRunners:   1,
+		Image:        "test-image",
+		Flavor:       "test-flavor",
+		Labels:       labels,
+	})
+	require.NoError(t, err)
+	return ctx, db, scaleSet
 }
 
 func TestDeleteScaleSetByID(t *testing.T) {
@@ -100,36 +148,9 @@ func TestDeleteScaleSetByID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := tt.github.serve(t)
-
-			db, err := database.NewDatabase(context.Background(), garmTesting.GetTestSqliteDBConfig(t))
-			require.NoError(t, err)
-			ctx := garmTesting.ImpersonateAdminContext(context.Background(), db, t)
-
-			endpoint, err := db.CreateGithubEndpoint(ctx, params.CreateGithubEndpointParams{
-				Name:          "fake-github",
-				APIBaseURL:    srv.URL + apiBasePath + "/",
-				UploadBaseURL: srv.URL + "/api/uploads/",
-				BaseURL:       srv.URL,
-			})
-			require.NoError(t, err)
-			creds := garmTesting.CreateTestGithubCredentials(ctx, "fake-github-creds", db, t, endpoint)
-			repo, err := db.CreateRepository(ctx, "test-owner", "test-repo", creds, "secret", params.PoolBalancerTypeRoundRobin, false)
-			require.NoError(t, err)
-			entity, err := repo.GetEntity()
-			require.NoError(t, err)
-			scaleSet, err := db.CreateEntityScaleSet(ctx, entity, params.CreateScaleSetParams{
-				Name:         "test-scaleset",
-				ScaleSetID:   1,
-				ProviderName: "test-provider",
-				MaxRunners:   1,
-				Image:        "test-image",
-				Flavor:       "test-flavor",
-			})
-			require.NoError(t, err)
-
+			ctx, db, scaleSet := scaleSetOn(t, tt.github)
 			r := &Runner{ctx: ctx, store: db}
-			err = r.DeleteScaleSetByID(ctx, scaleSet.ID, tt.bypass)
+			err := r.DeleteScaleSetByID(ctx, scaleSet.ID, tt.bypass)
 			_, getErr := db.GetScaleSetByID(ctx, scaleSet.ID)
 			if tt.wantErr {
 				require.Error(t, err)
@@ -138,6 +159,57 @@ func TestDeleteScaleSetByID(t *testing.T) {
 				require.NoError(t, err)
 				require.ErrorIs(t, getErr, runnerErrors.ErrNotFound)
 			}
+		})
+	}
+}
+
+func TestUpdateScaleSetLabels(t *testing.T) {
+	list := func(labels ...string) *[]string { return &labels }
+	tests := []struct {
+		name         string
+		param        params.UpdateScaleSetParams
+		updateStatus int
+		sent         []string // nil when GitHub must not be asked
+		stored       []string
+		wantErr      bool
+	}{
+		{name: "replaced", param: params.UpdateScaleSetParams{Labels: list("linux", "gpu")}, sent: []string{"test-scaleset", "linux", "gpu"}, stored: []string{"linux", "gpu"}},
+		{name: "all removed", param: params.UpdateScaleSetParams{Labels: list()}, sent: []string{"test-scaleset"}, stored: []string{}},
+		{name: "unchanged", param: params.UpdateScaleSetParams{Labels: list("linux", "x64")}, stored: []string{"linux", "x64"}},
+		{name: "not named", param: params.UpdateScaleSetParams{Flavor: "other"}, stored: []string{"linux", "x64"}},
+		{name: "a new name is a new label", param: params.UpdateScaleSetParams{Name: "renamed"}, sent: []string{"renamed", "linux", "x64"}, stored: []string{"linux", "x64"}},
+		{name: "empty label", param: params.UpdateScaleSetParams{Labels: list("linux", " ")}, stored: []string{"linux", "x64"}, wantErr: true},
+		{name: "refused by GitHub", param: params.UpdateScaleSetParams{Labels: list("gpu")}, updateStatus: http.StatusInternalServerError, sent: []string{"test-scaleset", "gpu"}, stored: []string{"linux", "x64"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			updates := []string{}
+			ctx, db, scaleSet := scaleSetOn(t, fakeGithub{updateStatus: tt.updateStatus, updates: &updates}, "linux", "x64")
+
+			_, err := (&Runner{ctx: ctx, store: db}).UpdateScaleSetByID(ctx, scaleSet.ID, tt.param)
+			require.Equal(t, tt.wantErr, err != nil, "%v", err)
+
+			after, err := db.GetScaleSetByID(ctx, scaleSet.ID)
+			require.NoError(t, err)
+			stored := []string{}
+			for _, tag := range after.Tags {
+				stored = append(stored, tag.Name)
+			}
+			require.ElementsMatch(t, tt.stored, stored)
+
+			if tt.sent == nil {
+				require.Empty(t, updates)
+				return
+			}
+			require.NotEmpty(t, updates)
+			var update params.RunnerScaleSet
+			require.NoError(t, json.Unmarshal([]byte(updates[0]), &update))
+			sent := []string{}
+			for _, label := range update.Labels {
+				require.Equal(t, "System", label.Type)
+				sent = append(sent, label.Name)
+			}
+			require.ElementsMatch(t, tt.sent, sent)
 		})
 	}
 }
