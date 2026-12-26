@@ -68,6 +68,31 @@ When the timeout is exceeded, the binary is killed and the operation fails.
 > [!IMPORTANT]
 > For instance creation, the effective deadline is the smaller of `exec_timeout_seconds` and the pool or scale set's `runner_bootstrap_timeout`. If you set `exec_timeout_seconds`, keep it below your bootstrap timeouts — a create that is allowed to outlive the bootstrap timeout only produces a runner that is already considered failed. A value of `0` (the default) leaves non-create operations unbounded.
 
+## Limiting what runs on a provider
+
+The maximum of a scale set counts only its own runners. When several scale sets use one provider, their runners together can be more than the provider has room for. A job that GitHub then assigns to one of them waits, even when another scale set has room. Tell GARM how much the provider can hold:
+
+```toml
+[[provider]]
+  name = "server_1"
+  # ...
+  [provider.capacity]
+    total = 128
+    [provider.capacity.flavors]
+      small = 8
+      large = 16
+```
+
+`total` and the flavors use a unit of your choice, here GB of memory. A flavor that is not listed takes 1 unit, so `total = 10` without flavors means 10 runners. Without a `total` there is no limit.
+
+GARM tells GitHub how many jobs each scale set can still hold. A scale set without room gets no new job, and GitHub gives the job to another scale set with the same labels, or keeps it until there is room.
+
+Good to know:
+
+- The free room is offered to every scale set of the provider. When two of them get a job for the last place at the same moment, one job waits until there is room.
+- Runners of pools are not counted.
+- The runners that exist when GARM starts are counted, also when they take more than the total. No runner is removed for that.
+
 ## Listing configured providers
 
 ```bash

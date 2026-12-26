@@ -4,6 +4,7 @@ package mocks
 
 import (
 	context "context"
+	capacity "github.com/cloudbase/garm/internal/capacity"
 
 	common "github.com/cloudbase/garm/runner/common"
 
@@ -68,6 +69,53 @@ func (_c *Provider_AsParams_Call) Return(_a0 params.Provider) *Provider_AsParams
 }
 
 func (_c *Provider_AsParams_Call) RunAndReturn(run func() params.Provider) *Provider_AsParams_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Capacity provides a mock function with no fields
+func (_m *Provider) Capacity() *capacity.Budget {
+	ret := _m.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Capacity")
+	}
+
+	var r0 *capacity.Budget
+	if rf, ok := ret.Get(0).(func() *capacity.Budget); ok {
+		r0 = rf()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*capacity.Budget)
+		}
+	}
+
+	return r0
+}
+
+// Provider_Capacity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Capacity'
+type Provider_Capacity_Call struct {
+	*mock.Call
+}
+
+// Capacity is a helper method to define mock.On call
+func (_e *Provider_Expecter) Capacity() *Provider_Capacity_Call {
+	return &Provider_Capacity_Call{Call: _e.mock.On("Capacity")}
+}
+
+func (_c *Provider_Capacity_Call) Run(run func()) *Provider_Capacity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Provider_Capacity_Call) Return(_a0 *capacity.Budget) *Provider_Capacity_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *Provider_Capacity_Call) RunAndReturn(run func() *capacity.Budget) *Provider_Capacity_Call {
 	_c.Call.Return(run)
 	return _c
 }

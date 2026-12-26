@@ -262,6 +262,24 @@ func (l *scaleSetListener) handleSessionMessage(msg params.RunnerScaleSetMessage
 	}
 }
 
+// poll waits for a message. It gives up, and returns true, when the number of
+// jobs we offered to take changes meanwhile. GitHub keeps a message until we
+// delete it, so none gets lost.
+func (l *scaleSetListener) poll(offer uint, changed <-chan struct{}) (params.RunnerScaleSetMessage, bool, error) {
+	ctx, cancel := context.WithCancel(l.listenerCtx)
+	defer cancel()
+	go func() {
+		select {
+		case <-changed:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	msg, err := l.messageSession.GetMessage(ctx, l.lastMessageID, offer)
+	outdated := err != nil && ctx.Err() != nil && l.listenerCtx.Err() == nil
+	return msg, outdated, err
+}
+
 func (l *scaleSetListener) loop() {
 	defer close(l.loopExited)
 	defer l.Stop()
@@ -279,12 +297,16 @@ func (l *scaleSetListener) loop() {
 			slog.DebugContext(l.ctx, "scaleset worker has stopped")
 			return
 		default:
-			slog.DebugContext(l.ctx, "getting message", "last_message_id", l.lastMessageID, "max_runners", l.scaleSetHelper.GetScaleSet().MaxRunners)
+			offer, changed := l.scaleSetHelper.Offer()
+			slog.DebugContext(l.ctx, "getting message", "last_message_id", l.lastMessageID, "max_runners", offer)
 			// Each poll attempt is bounded by the long poll client's own
 			// timeout, sized for the broker's ~50s hold; the context only
 			// needs to carry cancellation.
-			msg, err := l.messageSession.GetMessage(
-				l.listenerCtx, l.lastMessageID, l.scaleSetHelper.GetScaleSet().MaxRunners)
+			msg, outdated, err := l.poll(offer, changed)
+			if outdated {
+				slog.DebugContext(l.ctx, "the number of jobs we can hold changed; polling again")
+				continue
+			}
 			if err != nil {
 				if errors.Is(err, runnerErrors.ErrUnauthorized) {
 					if retryAfterUnauthorized {

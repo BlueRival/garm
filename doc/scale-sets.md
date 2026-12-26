@@ -73,6 +73,8 @@ garm-cli scaleset show <SCALESET_ID>
 garm-cli scaleset update <SCALESET_ID> --max-runners=10
 ```
 
+To limit what all scale sets on one provider run together, see [Limiting what runs on a provider](providers.md#limiting-what-runs-on-a-provider).
+
 ### List runners in a scale set
 
 ```bash

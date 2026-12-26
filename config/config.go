@@ -274,11 +274,41 @@ type Provider struct {
 	// JIT configuration.
 	DisableJITConfig bool     `toml:"disable_jit_config" json:"disable-jit-config"`
 	External         External `toml:"external" json:"external"`
+	// Capacity limits what all scale sets that use this provider can run together.
+	Capacity Capacity `toml:"capacity" json:"capacity"`
+}
+
+// Capacity describes how much a provider can run at the same time, in a unit of
+// your choice, such as GB of memory. A total of 0 means no limit.
+type Capacity struct {
+	Total uint `toml:"total" json:"total"`
+	// Flavors holds the units one runner of a flavor takes. A flavor that is not
+	// listed takes 1 unit.
+	Flavors map[string]uint `toml:"flavors" json:"flavors"`
+}
+
+func (c *Capacity) Validate() error {
+	if c.Total == 0 {
+		if len(c.Flavors) > 0 {
+			return fmt.Errorf("flavors need a total")
+		}
+		return nil
+	}
+	for flavor, units := range c.Flavors {
+		if units == 0 || units > c.Total {
+			return fmt.Errorf("flavor %s must take 1 to %d units", flavor, c.Total)
+		}
+	}
+	return nil
 }
 
 func (p *Provider) Validate() error {
 	if p.Name == "" {
 		return fmt.Errorf("missing provider name")
+	}
+
+	if err := p.Capacity.Validate(); err != nil {
+		return fmt.Errorf("invalid capacity: %w", err)
 	}
 
 	switch p.ProviderType {

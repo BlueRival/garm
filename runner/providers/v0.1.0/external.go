@@ -29,6 +29,7 @@ import (
 	commonParams "github.com/cloudbase/garm-provider-common/params"
 	garmExec "github.com/cloudbase/garm-provider-common/util/exec"
 	"github.com/cloudbase/garm/config"
+	"github.com/cloudbase/garm/internal/capacity"
 	"github.com/cloudbase/garm/metrics"
 	"github.com/cloudbase/garm/params"
 	"github.com/cloudbase/garm/runner/common"
@@ -56,6 +57,7 @@ func NewProvider(ctx context.Context, cfg *config.Provider, controllerID string)
 	envVars = append(envVars, fmt.Sprintf("GARM_INTERFACE_VERSION=%s", common.Version010))
 
 	return &external{
+		capacity:             capacity.New(cfg.Capacity.Total, cfg.Capacity.Flavors),
 		ctx:                  ctx,
 		controllerID:         controllerID,
 		cfg:                  cfg,
@@ -65,6 +67,7 @@ func NewProvider(ctx context.Context, cfg *config.Provider, controllerID string)
 }
 
 type external struct {
+	capacity             *capacity.Budget
 	ctx                  context.Context
 	controllerID         string
 	cfg                  *config.Provider
@@ -390,6 +393,11 @@ func (e *external) AsParams() params.Provider {
 // DisableJITConfig tells us if the provider explicitly disables JIT configuration and
 // forces runner registration tokens to be used. This may happen if a provider has not yet
 // been updated to support JIT configuration.
+// Capacity returns the room that the scale sets of this provider share.
+func (e *external) Capacity() *capacity.Budget {
+	return e.capacity
+}
+
 func (e *external) DisableJITConfig() bool {
 	if e.cfg == nil {
 		return false
