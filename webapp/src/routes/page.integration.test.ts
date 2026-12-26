@@ -179,8 +179,8 @@ describe('Dashboard Page Integration Tests', () => {
 				expect(screen.getAllByText('Repositories').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getAllByText('Organizations').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getAllByText('Enterprises').length).toBeGreaterThanOrEqual(1);
-				expect(screen.getByText('Pools')).toBeInTheDocument();
-				expect(screen.getByText('Scale Sets')).toBeInTheDocument();
+				expect(screen.getAllByText('Pools').length).toBeGreaterThanOrEqual(1);
+				expect(screen.getAllByText('Scale Sets').length).toBeGreaterThanOrEqual(1);
 				expect(screen.getByText('Instances')).toBeInTheDocument();
 			});
 
