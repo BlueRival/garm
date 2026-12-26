@@ -30,6 +30,8 @@ jobs:
       - run: make golangci-lint
       - run: GOLANGCI_LINT_EXTRA_ARGS="--timeout=15m --build-tags=testing,integration" make lint
       - run: make verify-vendor
+      # Fails on a known vulnerability that the code reaches.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   go:
     name: Go tests
