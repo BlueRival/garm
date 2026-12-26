@@ -51,6 +51,15 @@ func (w *Worker) GetScaleSet() params.ScaleSet {
 	return w.scaleSet
 }
 
+// Offer returns the maximum of the scale set, or less when its provider has no
+// room for that many runners.
+func (w *Worker) Offer() (uint, <-chan struct{}) {
+	if offer, changed, ok := w.provider.Capacity().Offer(w.scaleSet.ID); ok {
+		return offer, changed
+	}
+	return w.scaleSet.MaxRunners, nil
+}
+
 func (w *Worker) Owner() string {
 	return fmt.Sprintf("garm-%s", w.controllerInfo.ControllerID)
 }

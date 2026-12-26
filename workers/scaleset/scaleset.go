@@ -29,6 +29,7 @@ import (
 	"github.com/cloudbase/garm/cache"
 	dbCommon "github.com/cloudbase/garm/database/common"
 	"github.com/cloudbase/garm/database/watcher"
+	"github.com/cloudbase/garm/internal/capacity"
 	garmErrors "github.com/cloudbase/garm/internal/errors"
 	"github.com/cloudbase/garm/locking"
 	"github.com/cloudbase/garm/metrics"
@@ -203,6 +204,7 @@ func (w *Worker) Stop() error {
 		close(w.quit)
 	}
 	w.listener.Stop()
+	w.provider.Capacity().Remove(w.scaleSet.ID)
 	// Drop the freshness gauge so a stopped (possibly deleted) scale set
 	// does not linger as a stale timestamp and trip staleness alerts. It is
 	// re-set on the next successful poll if the worker comes back.
@@ -370,6 +372,7 @@ func (w *Worker) Start() (err error) {
 	w.consumer = consumer
 	w.running = true
 	w.quit = make(chan struct{})
+	w.updateCapacityLocked()
 	w.eventQueue = workersCommon.NewUnboundedChan[dbCommon.ChangePayload](w.ctx, w.quit)
 
 	slog.DebugContext(w.ctx, "starting scale set worker loops", "scale_set", w.consumerID)
@@ -795,6 +798,7 @@ func (w *Worker) handleScaleSetEvent(event dbCommon.ChangePayload) {
 			}
 		}
 		w.scaleSet = scaleSet
+		w.updateCapacityLocked()
 		w.mux.Unlock()
 	default:
 		slog.DebugContext(w.ctx, "invalid operation type; ignoring", "operation_type", event.Operation)
@@ -824,6 +828,7 @@ func (w *Worker) handleInstanceEntityEvent(event dbCommon.ChangePayload) {
 		slog.DebugContext(w.ctx, "got create operation")
 		w.mux.Lock()
 		w.runners[instance.ID] = instance
+		w.updateCapacityLocked()
 		w.mux.Unlock()
 	case dbCommon.UpdateOperation:
 		slog.DebugContext(w.ctx, "got update operation")
@@ -832,15 +837,18 @@ func (w *Worker) handleInstanceEntityEvent(event dbCommon.ChangePayload) {
 			if err := w.handleInstanceCleanup(instance); err != nil {
 				slog.ErrorContext(w.ctx, "error cleaning up instance", "instance_id", instance.ID, "error", err)
 			}
+			w.updateCapacityLocked()
 			w.mux.Unlock()
 			return
 		}
 		w.runners[instance.ID] = instance
+		w.updateCapacityLocked()
 		w.mux.Unlock()
 	case dbCommon.DeleteOperation:
 		slog.DebugContext(w.ctx, "got delete operation")
 		w.mux.Lock()
 		delete(w.runners, instance.ID)
+		w.updateCapacityLocked()
 		w.mux.Unlock()
 	default:
 		slog.DebugContext(w.ctx, "invalid operation type; ignoring", "operation_type", event.Operation)
@@ -1120,7 +1128,13 @@ func (w *Worker) handleScaleUp() {
 		slog.ErrorContext(w.ctx, "error getting scale set client", "error", err)
 		return
 	}
-	for i := 0; i < toCreate; i++ {
+	// The update at the end corrects the capacity when a runner is not created.
+	granted := int(w.provider.Capacity().Acquire(w.scaleSet.ID, uint(toCreate)))
+	if granted < toCreate {
+		slog.InfoContext(w.ctx, "provider has no room for more runners; waiting", "missing", toCreate-granted)
+	}
+	defer w.updateCapacityLocked()
+	for i := 0; i < granted; i++ {
 		newRunnerName := strings.ToLower(fmt.Sprintf("%s-%s", w.scaleSet.GetRunnerPrefix(), util.NewID()))
 		jitConfig, err := scaleSetCli.GenerateJitRunnerConfig(w.ctx, newRunnerName, w.scaleSet.ScaleSetID)
 		if err != nil {
@@ -1277,6 +1291,26 @@ func (w *Worker) handleScaleDown() {
 	}
 }
 
+// updateCapacityLocked tells the provider capacity what this scale set uses.
+// Callers must hold w.mux.
+func (w *Worker) updateCapacityLocked() {
+	if !w.running {
+		// A late event must not bring back a scale set that Stop() removed.
+		return
+	}
+	runners, target := w.runnerCount(), 0
+	if w.scaleSet.Enabled {
+		target = w.targetRunners()
+	}
+	w.provider.Capacity().Update(w.scaleSet.ID, capacity.Usage{
+		Flavor:     w.scaleSet.Flavor,
+		MaxRunners: w.scaleSet.MaxRunners,
+		Runners:    uint(runners),
+		Missing:    uint(max(target-w.usableRunnerCount(), 0)),
+		Target:     uint(target),
+	})
+}
+
 func (w *Worker) targetRunners() int {
 	var desiredRunners uint
 	if w.scaleSet.DesiredRunnerCount > 0 {
@@ -1369,6 +1403,8 @@ func (w *Worker) handleAutoScale() {
 					slog.ErrorContext(w.ctx, "error cleaning up instance", "instance_id", instance.ID, "error", err)
 				}
 			}
+
+			w.updateCapacityLocked()
 
 			// Instance cleanup above is database-only and always runs; the
 			// scaling decisions below talk to the forge and pause while rate

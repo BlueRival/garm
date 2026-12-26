@@ -18,6 +18,7 @@ import (
 	"context"
 
 	commonParams "github.com/cloudbase/garm-provider-common/params"
+	"github.com/cloudbase/garm/internal/capacity"
 	"github.com/cloudbase/garm/params"
 )
 
@@ -41,6 +42,9 @@ type Provider interface {
 	// forces runner registration tokens to be used. This may happen if a provider has not yet
 	// been updated to support JIT configuration.
 	DisableJITConfig() bool
+	// Capacity returns the room that the scale sets of this provider share. It is
+	// nil when the provider has no limit.
+	Capacity() *capacity.Budget
 
 	AsParams() params.Provider
 }
