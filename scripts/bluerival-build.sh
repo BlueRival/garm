@@ -23,7 +23,7 @@ for program in garm garm-cli; do
     if ldd "release/$program" >/dev/null 2>&1; then echo "$program is not static" >&2; exit 1; fi
     tar -C release --owner=0 --group=0 -czf "release/$program-linux-amd64.tgz" "$program"
 done
-[ "$(release/garm -version)" = "$version" ] || { echo "garm does not report $version" >&2; exit 1; }
+[ "$(release/garm version)" = "$version" ] || { echo "garm does not report $version" >&2; exit 1; }
 rm release/garm release/garm-cli
 echo "$version" > release/VERSION
 (cd release && sha256sum ./*.tgz | sed 's# \./# #' > SHA256SUMS)
