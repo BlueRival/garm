@@ -289,21 +289,33 @@ describe('Dashboard Page Integration Tests', () => {
 		});
 	});
 
-	describe('Pool Capacity Section', () => {
-		it('should render pool capacity section with pool data', async () => {
+	describe('Capacity Section', () => {
+		it('should render the capacity of pools and scale sets', async () => {
 			render(DashboardPage);
 
 			await waitFor(() => {
-				expect(screen.getByText('Pool Capacity')).toBeInTheDocument();
+				expect(screen.getByText('Capacity')).toBeInTheDocument();
 				// Pools show entity name / short ID
 				expect(screen.getByText('my-repo / pool-1-a')).toBeInTheDocument();
 				expect(screen.getByText('my-org / pool-2-x')).toBeInTheDocument();
 				expect(screen.getByText('2/10')).toBeInTheDocument();
 				expect(screen.getByText('2/5')).toBeInTheDocument();
+				expect(screen.getByText('scale-1')).toBeInTheDocument();
+				expect(screen.getByText('scale-1').closest('a')).toHaveAttribute('href', '/scalesets/1');
 			});
 		});
 
-		it('should show empty state when no active pools exist', async () => {
+		it('counts a new runner of a scale set at once', async () => {
+			render(DashboardPage);
+			await screen.findByText('0/10');
+
+			const [, , handler] = (websocketStore.subscribeToEntity as any).mock.calls.find(([type]: [string]) => type === 'instance');
+			handler({ operation: 'create', payload: { scale_set_id: 1, status: 'running' } });
+
+			expect(await screen.findByText('1/10')).toBeInTheDocument();
+		});
+
+		it('should show empty state when no active pools or scale sets exist', async () => {
 			metricsStoreValue = writable<MetricsSnapshot | null>({
 				entities: [],
 				pools: [{ id: 'p1', provider_name: 'test', os_type: 'linux', max_runners: 5, enabled: false, runner_counts: {}, runner_status_counts: {} }],
@@ -313,7 +325,7 @@ describe('Dashboard Page Integration Tests', () => {
 			render(DashboardPage);
 
 			await waitFor(() => {
-				expect(screen.getByText('No active pools.')).toBeInTheDocument();
+				expect(screen.getByText('No active pools or scale sets.')).toBeInTheDocument();
 			});
 		});
 	});
