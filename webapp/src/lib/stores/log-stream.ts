@@ -19,6 +19,8 @@ export interface LogStreamState {
 	connecting: boolean;
 	paused: boolean;
 	error: string | null;
+	// The server said that log streaming is off.
+	disabled: boolean;
 	entries: LogRecord[];
 	bufferSize: number;
 	minLevel: string;
@@ -62,6 +64,7 @@ function createLogStreamStore() {
 		connecting: false,
 		paused: false,
 		error: null,
+		disabled: false,
 		entries: [],
 		bufferSize: 1000,
 		minLevel: 'DEBUG',
@@ -111,13 +114,25 @@ function createLogStreamStore() {
 
 	let everConnected = false;
 
+	// A browser hides why the server refused a WebSocket, so ask with a normal
+	// request. The server answers it with the reason when streaming is off.
+	async function streamingIsOff(): Promise<boolean> {
+		try {
+			const response = await fetch('/api/v1/ws/logs');
+			const body = await response.json();
+			return response.status === 400 && body?.details === 'log streamer is disabled';
+		} catch {
+			return false;
+		}
+	}
+
 	function connect() {
 		if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) {
 			return;
 		}
 
 		manuallyDisconnected = false;
-		update(s => ({ ...s, connecting: true, error: null }));
+		update(s => ({ ...s, connecting: true, error: null, disabled: false }));
 
 		try {
 			ws = new WebSocket(getWebSocketUrl());
@@ -155,9 +170,23 @@ function createLogStreamStore() {
 					connecting: false,
 					error: event.code !== 1000 ? `Connection closed: ${event.reason || 'Unknown reason'}` : null,
 				}));
-				if (!wasManual) {
+				if (wasManual) return;
+				if (everConnected) {
 					scheduleReconnect();
+					return;
 				}
+				streamingIsOff().then(off => {
+					if (manuallyDisconnected) return;
+					if (off) {
+						update(s => ({
+							...s,
+							disabled: true,
+							error: 'Log streaming is off. Set enable_log_streamer = true in the [logging] section of the GARM configuration, then restart GARM.',
+						}));
+						return;
+					}
+					scheduleReconnect();
+				});
 			};
 
 			ws.onerror = () => {
