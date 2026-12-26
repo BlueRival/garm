@@ -146,6 +146,29 @@ describe('Dashboard Page Integration Tests', () => {
 				expect(setupLink?.getAttribute('href')).toBe('/setup');
 			});
 		});
+
+		it.each([
+			['nothing is set up', { pools: [], scale_sets: [] }, true],
+			['only a pool exists', { scale_sets: [] }, false],
+			['only a scale set exists', { pools: [] }, false]
+		])('points to the setup wizard when it helps: %s', async (_, change, helps) => {
+			const snapshot = { ...mockSnapshot, ...change };
+			snapshot.pools = snapshot.pools.map((p) => ({ ...p, runner_counts: {}, runner_status_counts: {} }));
+			metricsStoreValue = writable<MetricsSnapshot | null>(snapshot);
+			render(DashboardPage);
+
+			const link = await screen.findByRole('link', { name: 'Setup Wizard' });
+			expect(link.classList.contains('bg-blue-600')).toBe(helps);
+			expect(screen.getByText(/^No instances running/).textContent?.includes('Use the Setup Wizard')).toBe(helps);
+		});
+
+		it('does not point to the setup wizard before the first snapshot', async () => {
+			metricsStoreValue = writable<MetricsSnapshot | null>(null);
+			render(DashboardPage);
+
+			const link = await screen.findByRole('link', { name: 'Setup Wizard' });
+			expect(link.classList.contains('bg-blue-600')).toBe(false);
+		});
 	});
 
 	describe('Stat Cards', () => {
