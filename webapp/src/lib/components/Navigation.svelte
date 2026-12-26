@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { auth, authStore } from '$lib/stores/auth.js';
 	import { websocketStore } from '$lib/stores/websocket.js';
@@ -15,8 +16,13 @@
 	$: darkMode = $themeStore;
 	$: serverVersion = $eagerCache.controllerInfo?.version || '';
 
-	// Close mobile menu when route changes  
-	$: page.url.pathname && (mobileMenuOpen = false);
+	// A $: statement does not run again when $app/state changes, so the open
+	// page is taken from each navigation.
+	let currentPath = page.url.pathname;
+	afterNavigate(({ to }) => {
+		currentPath = to?.url.pathname ?? page.url.pathname;
+		mobileMenuOpen = false;
+	});
 
 	onMount(() => {
 		// Listen for system theme changes - theme store handles initialization
@@ -116,8 +122,6 @@
 			icon: 'M4 6h16M4 10h16M4 14h16M4 18h16'
 		}
 	];
-
-	$: currentPath = page.url.pathname;
 </script>
 
 <!-- Fixed sidebar for desktop -->
