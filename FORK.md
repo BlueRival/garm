@@ -45,3 +45,5 @@ The workflow `Upstream release` looks every Monday for a new release of cloudbas
 | [#19](https://github.com/BlueRival/garm/issues/19) | The page of a runner shows the name of its scale set | not yet |
 
 The build and release files of this fork ([#5](https://github.com/BlueRival/garm/issues/5)) are `.github/workflows/bluerival.yml`, `.github/workflows/upstream-release.yml` and `scripts/bluerival-build.sh`. They stay here and are not offered.
+
+The line `toolchain` in `go.mod` ([#23](https://github.com/BlueRival/garm/issues/23)) names the Go release that builds this fork. Move it to the newest one when the check for known vulnerabilities fails, or when upstream moves to a newer Go.
