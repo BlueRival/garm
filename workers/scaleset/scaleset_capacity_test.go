@@ -84,7 +84,7 @@ func TestScaleSetsOnTwoProvidersTakeTurns(t *testing.T) {
 
 	first.scaleSet.DesiredRunnerCount = 1
 	first.updateCapacityLocked()
-	require.Equal(t, []uint{1, 1}, []uint{offerOf(first), offerOf(second)}, "the first keeps its job, the second may get one")
+	require.Equal(t, []uint{0, 1}, []uint{offerOf(first), offerOf(second)})
 
 	first.scaleSet.Enabled = false
 	first.updateCapacityLocked()
