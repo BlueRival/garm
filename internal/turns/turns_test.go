@@ -99,6 +99,19 @@ func TestManyJobsAtOnceUseAllRoom(t *testing.T) {
 	})
 }
 
+func TestAJobThatEndsLeavesNoPlaceOutOfTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		table := tableOf(1, 2)
+		defer func() { table.Remove(1); table.Remove(2) }()
+		limits := map[uint]uint{1: 2, 2: 2}
+		first := gitHubPicks(offers(table, limits), nil)
+		table.Update(first, small, 1)
+		// GitHub sees the end of the job before GARM does.
+		require.Equal(t, uint(0), offers(table, limits)[first])
+		require.Equal(t, uint(1), offers(table, limits)[3-first])
+	})
+}
+
 func TestFullScaleSetIsPassedOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		table := tableOf(1, 2)

@@ -147,6 +147,8 @@ func (t *Table) Offer(id uint, limit uint) (uint, <-chan struct{}) {
 
 // refresh calculates every offer. The first scale set with room offers one more
 // job than it has, or all its room when no other scale set of its kind has any.
+// The others with room offer nothing, not even the jobs they have: GitHub would
+// fill the place of a job that ends at once, out of turn.
 func (t *Table) refresh() {
 	withRoom := map[Kind][]*member{}
 	for _, m := range t.line {
@@ -168,7 +170,7 @@ func (t *Table) refresh() {
 		}
 		members[0].setOffer(members[0].jobs + 1)
 		for _, m := range members[1:] {
-			m.setOffer(m.jobs)
+			m.setOffer(0)
 		}
 		t.startTurn(kind, members[0].id)
 	}
