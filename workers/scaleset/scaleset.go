@@ -31,6 +31,7 @@ import (
 	"github.com/cloudbase/garm/database/watcher"
 	"github.com/cloudbase/garm/internal/capacity"
 	garmErrors "github.com/cloudbase/garm/internal/errors"
+	"github.com/cloudbase/garm/internal/turns"
 	"github.com/cloudbase/garm/locking"
 	"github.com/cloudbase/garm/metrics"
 	"github.com/cloudbase/garm/params"
@@ -39,7 +40,7 @@ import (
 	workersCommon "github.com/cloudbase/garm/workers/common"
 )
 
-func NewWorker(ctx context.Context, store dbCommon.Store, scaleSet params.ScaleSet, provider common.Provider) (*Worker, error) {
+func NewWorker(ctx context.Context, store dbCommon.Store, scaleSet params.ScaleSet, provider common.Provider, table *turns.Table) (*Worker, error) {
 	consumerID := fmt.Sprintf("scaleset-worker-%s-%d", scaleSet.Name, scaleSet.ID)
 	controllerInfo, err := store.ControllerInfo(ctx)
 	if err != nil {
@@ -63,6 +64,7 @@ func NewWorker(ctx context.Context, store dbCommon.Store, scaleSet params.ScaleS
 		consumerID:     consumerID,
 		store:          store,
 		provider:       provider,
+		turns:          table,
 		scaleSet:       scaleSet,
 		entity:         entity,
 		runners:        make(map[string]params.Instance),
@@ -76,6 +78,8 @@ type Worker struct {
 	controllerInfo params.ControllerInfo
 
 	provider common.Provider
+	// turns is nil when the scale sets do not take turns.
+	turns    *turns.Table
 	store    dbCommon.Store
 	scaleSet params.ScaleSet
 	entity   params.ForgeEntity
@@ -206,6 +210,7 @@ func (w *Worker) Stop() error {
 	}
 	w.listener.Stop()
 	w.provider.Capacity().Remove(w.scaleSet.ID)
+	w.turns.Remove(w.scaleSet.ID)
 	// Drop the freshness gauge so a stopped (possibly deleted) scale set
 	// does not linger as a stale timestamp and trip staleness alerts. It is
 	// re-set on the next successful poll if the worker comes back.
@@ -1296,7 +1301,8 @@ func (w *Worker) handleScaleDown() {
 	}
 }
 
-// updateCapacityLocked tells the provider capacity what this scale set uses.
+// updateCapacityLocked tells the provider capacity what this scale set uses,
+// and the scale sets it takes turns with how many jobs it has.
 // Callers must hold w.mux.
 func (w *Worker) updateCapacityLocked() {
 	if !w.running {
@@ -1314,6 +1320,20 @@ func (w *Worker) updateCapacityLocked() {
 		Missing:    uint(max(target-w.usableRunnerCount(), 0)),
 		Target:     uint(target),
 	})
+	w.updateTurnLocked()
+}
+
+func (w *Worker) updateTurnLocked() {
+	if !w.scaleSet.Enabled {
+		w.turns.Remove(w.scaleSet.ID)
+		return
+	}
+	w.turns.Update(w.scaleSet.ID, turns.Kind{
+		Flavor:      w.scaleSet.Flavor,
+		OSType:      string(w.scaleSet.OSType),
+		OSArch:      string(w.scaleSet.OSArch),
+		RunnerGroup: w.scaleSet.GitHubRunnerGroup,
+	}, uint(max(w.scaleSet.DesiredRunnerCount, 0)))
 }
 
 func (w *Worker) targetRunners() int {
