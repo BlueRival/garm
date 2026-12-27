@@ -117,3 +117,20 @@ jobs:
       - uses: actions/checkout@v4
       - run: echo "Running on a GARM scale set runner!"
 ```
+
+## Sharing jobs evenly
+
+Several scale sets of one repository, organization or enterprise can have the same labels, for example one on each of three servers. GitHub does not spread the jobs over them. It fills one scale set, and uses the next only when the first is full.
+
+To share the jobs evenly, set this in the configuration of GARM and restart it:
+
+```toml
+[default]
+share_jobs_evenly = true
+```
+
+The scale sets then take turns. Only the one whose turn it is offers GitHub a free place. Its turn ends when it gets a job, or after 15 seconds without one.
+
+- Scale sets take turns when they belong to the same repository, organization or enterprise and have the same flavor, OS type, OS architecture and runner group.
+- A scale set that has reached its maximum, or whose [provider has no room](providers.md#limiting-what-runs-on-a-provider), is passed over. When only one has room, it takes all jobs.
+- A job that only one of them can run, for example because it asks for a label that the others do not have, waits for that scale set's turn: 15 seconds for each other scale set at most.

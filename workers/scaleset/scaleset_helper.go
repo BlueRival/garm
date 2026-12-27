@@ -52,12 +52,14 @@ func (w *Worker) GetScaleSet() params.ScaleSet {
 }
 
 // Offer returns the maximum of the scale set, or less when its provider has no
-// room for that many runners.
-func (w *Worker) Offer() (uint, <-chan struct{}) {
-	if offer, changed, ok := w.provider.Capacity().Offer(w.scaleSet.ID); ok {
-		return offer, changed
+// room for that many runners or when it is the turn of another scale set.
+func (w *Worker) Offer() (uint, []<-chan struct{}) {
+	limit, capacityChanged, ok := w.provider.Capacity().Offer(w.scaleSet.ID)
+	if !ok {
+		limit = w.scaleSet.MaxRunners
 	}
-	return w.scaleSet.MaxRunners, nil
+	offer, turnChanged := w.turns.Offer(w.scaleSet.ID, limit)
+	return offer, []<-chan struct{}{capacityChanged, turnChanged}
 }
 
 func (w *Worker) Owner() string {

@@ -34,7 +34,7 @@ import (
 	"github.com/cloudbase/garm/workers/scaleset"
 )
 
-func NewWorker(ctx context.Context, store dbCommon.Store, entity params.ForgeEntity, providers map[string]common.Provider) (*Worker, error) {
+func NewWorker(ctx context.Context, store dbCommon.Store, entity params.ForgeEntity, providers map[string]common.Provider, shareJobsEvenly bool) (*Worker, error) {
 	consumerID := fmt.Sprintf("entity-worker-%s", entity.ID)
 
 	ctx = garmUtil.WithSlogContext(
@@ -47,6 +47,8 @@ func NewWorker(ctx context.Context, store dbCommon.Store, entity params.ForgeEnt
 		store:      store,
 		Entity:     entity,
 		providers:  providers,
+
+		shareJobsEvenly: shareJobsEvenly,
 	}, nil
 }
 
@@ -61,6 +63,7 @@ type Worker struct {
 	Entity             params.ForgeEntity
 	providers          map[string]common.Provider
 	scaleSetController *scaleset.Controller
+	shareJobsEvenly    bool
 
 	eventQueue *workersCommon.UnboundedChan[dbCommon.ChangePayload]
 
@@ -125,7 +128,7 @@ func (w *Worker) Start() (err error) {
 	w.ghCli = ghCli
 	cache.SetGithubClient(w.Entity.ID, ghCli)
 
-	scaleSetController, err := scaleset.NewController(w.ctx, w.store, w.Entity, w.providers)
+	scaleSetController, err := scaleset.NewController(w.ctx, w.store, w.Entity, w.providers, w.shareJobsEvenly)
 	if err != nil {
 		return fmt.Errorf("creating scale set controller: %w", err)
 	}

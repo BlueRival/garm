@@ -16,11 +16,13 @@ package scaleset
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	commonParams "github.com/cloudbase/garm-provider-common/params"
 	"github.com/cloudbase/garm/internal/capacity"
+	"github.com/cloudbase/garm/internal/turns"
 	"github.com/cloudbase/garm/params"
 	"github.com/cloudbase/garm/runner/common/mocks"
 )
@@ -57,15 +59,37 @@ func TestOfferFollowsTheOtherScaleSets(t *testing.T) {
 	small.updateCapacityLocked()
 	require.Equal(t, uint(4), offerOf(small))
 	_, changed := small.Offer()
+	capacityChanged := changed[0]
 
 	big.updateCapacityLocked()
-	<-changed
+	<-capacityChanged
 	require.Equal(t, uint(2), offerOf(small))
 	require.Equal(t, uint(1), offerOf(big))
 
 	big.scaleSet.Enabled = false
 	big.updateCapacityLocked()
 	require.Equal(t, uint(2), offerOf(small), "the runner of a disabled scale set still takes room")
+}
+
+func TestScaleSetsOnTwoProvidersTakeTurns(t *testing.T) {
+	table := turns.New(time.Hour)
+	first := workerOn(t, nil, 1, "small", workerWith(0, 0, 2))
+	second := workerOn(t, nil, 2, "small", workerWith(0, 0, 2))
+	for _, w := range []*Worker{first, second} {
+		w.turns = table
+		w.updateCapacityLocked()
+		w.Offer()
+	}
+	require.Equal(t, []uint{1, 0}, []uint{offerOf(first), offerOf(second)})
+
+	first.scaleSet.DesiredRunnerCount = 1
+	first.updateCapacityLocked()
+	require.Equal(t, []uint{1, 1}, []uint{offerOf(first), offerOf(second)}, "the first keeps its job, the second may get one")
+
+	first.scaleSet.Enabled = false
+	first.updateCapacityLocked()
+	require.Equal(t, uint(2), offerOf(second), "a disabled scale set gets no turn")
+	table.Remove(2)
 }
 
 func TestStoppedWorkerStaysOutOfTheCapacity(t *testing.T) {

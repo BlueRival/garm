@@ -31,7 +31,7 @@ import (
 
 const retryLoopInterval = 5 * time.Second
 
-func NewController(ctx context.Context, store dbCommon.Store, providers map[string]common.Provider) (*Controller, error) {
+func NewController(ctx context.Context, store dbCommon.Store, providers map[string]common.Provider, shareJobsEvenly bool) (*Controller, error) {
 	consumerID := "entity-controller"
 	ctx = garmUtil.WithSlogContext(
 		ctx,
@@ -43,7 +43,10 @@ func NewController(ctx context.Context, store dbCommon.Store, providers map[stri
 		ctx:        ctx,
 		store:      store,
 		providers:  providers,
-		backoff:    workersCommon.NewBackoff(workersCommon.DefaultBackoffConfig()),
+
+		shareJobsEvenly: shareJobsEvenly,
+
+		backoff: workersCommon.NewBackoff(workersCommon.DefaultBackoffConfig()),
 	}, nil
 }
 
@@ -55,6 +58,8 @@ type Controller struct {
 	store    dbCommon.Store
 
 	providers map[string]common.Provider
+	// shareJobsEvenly makes the scale sets of an entity take turns.
+	shareJobsEvenly bool
 	// sync.Map[string]*Worker
 	Entities sync.Map
 
@@ -121,7 +126,7 @@ func (c *Controller) loadAllEnterprises() {
 // storeEntityWorker creates a worker for the entity and stores it.
 // The retry loop will start it.
 func (c *Controller) storeEntityWorker(entity params.ForgeEntity) {
-	worker, err := NewWorker(c.ctx, c.store, entity, c.providers)
+	worker, err := NewWorker(c.ctx, c.store, entity, c.providers, c.shareJobsEvenly)
 	if err != nil {
 		slog.ErrorContext(c.ctx, "creating worker", "entity_id", entity.ID, "error", err)
 		return

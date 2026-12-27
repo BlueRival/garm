@@ -20,9 +20,9 @@ import (
 
 type scaleSetHelper interface {
 	GetScaleSet() params.ScaleSet
-	// Offer returns the number of jobs GitHub may assign to the scale set, and a
-	// channel that is closed when that number changes.
-	Offer() (uint, <-chan struct{})
+	// Offer returns the number of jobs GitHub may assign to the scale set, and
+	// channels of which one is closed when that number changes.
+	Offer() (uint, []<-chan struct{})
 	GetScaleSetClient() (*scalesets.ScaleSetClient, error)
 	SetLastMessageID(id int64) error
 	SetDesiredRunnerCount(count int) error

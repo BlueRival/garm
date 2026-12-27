@@ -25,6 +25,7 @@ import (
 	"github.com/cloudbase/garm/cache"
 	dbCommon "github.com/cloudbase/garm/database/common"
 	"github.com/cloudbase/garm/database/watcher"
+	"github.com/cloudbase/garm/internal/turns"
 	"github.com/cloudbase/garm/params"
 	"github.com/cloudbase/garm/runner/common"
 	garmUtil "github.com/cloudbase/garm/util"
@@ -33,7 +34,11 @@ import (
 
 const scaleSetRetryLoopInterval = 5 * time.Second
 
-func NewController(ctx context.Context, store dbCommon.Store, entity params.ForgeEntity, providers map[string]common.Provider) (*Controller, error) {
+// turnLength is how long a scale set waits for a job before the next one gets
+// its turn.
+const turnLength = 15 * time.Second
+
+func NewController(ctx context.Context, store dbCommon.Store, entity params.ForgeEntity, providers map[string]common.Provider, shareJobsEvenly bool) (*Controller, error) {
 	consumerID := fmt.Sprintf("scaleset-controller-%s", entity.ID)
 
 	ctx = garmUtil.WithSlogContext(
@@ -43,11 +48,17 @@ func NewController(ctx context.Context, store dbCommon.Store, entity params.Forg
 		slog.Any("endpoint", entity.Credentials.Endpoint.Name),
 	)
 
+	var table *turns.Table
+	if shareJobsEvenly {
+		table = turns.New(turnLength)
+	}
+
 	return &Controller{
 		ctx:        ctx,
 		consumerID: consumerID,
 		Entity:     entity,
 		providers:  providers,
+		turns:      table,
 		store:      store,
 		backoff:    workersCommon.NewBackoff(workersCommon.DefaultBackoffConfig()),
 	}, nil
@@ -96,6 +107,7 @@ type Controller struct {
 	consumer  dbCommon.Consumer
 	store     dbCommon.Store
 	providers map[string]common.Provider
+	turns     *turns.Table
 	backoff   *workersCommon.Backoff
 
 	eventQueue *workersCommon.UnboundedChan[dbCommon.ChangePayload]

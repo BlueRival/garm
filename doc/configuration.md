@@ -57,6 +57,7 @@ time_to_live = "8760h"
 | Option                      | Default | Description                                              |
 |-----------------------------|---------|----------------------------------------------------------|
 | `enable_webhook_management` | `false` | Allow GARM to install/manage webhooks automatically      |
+| `share_jobs_evenly`         | `false` | [Share jobs evenly](scale-sets.md#sharing-jobs-evenly) between scale sets on different providers |
 | `debug_server`              | `false` | Enable the Go pprof profiling server on `127.0.0.1:9997` |
 
 When `debug_server` is enabled, you can profile GARM using:

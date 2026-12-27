@@ -275,19 +275,21 @@ func (l *scaleSetListener) handleSessionMessage(msg params.RunnerScaleSetMessage
 	}
 }
 
-// poll waits for a message. It gives up, and returns true, when the number of
-// jobs we offered to take changes meanwhile. GitHub keeps a message until we
-// delete it, so none gets lost.
-func (l *scaleSetListener) poll(offer uint, changed <-chan struct{}) (params.RunnerScaleSetMessage, bool, error) {
+// poll waits for a message. It gives up, and returns true, when one of the
+// channels says that the number of jobs we offered to take changed meanwhile.
+// GitHub keeps a message until we delete it, so none gets lost.
+func (l *scaleSetListener) poll(offer uint, changed []<-chan struct{}) (params.RunnerScaleSetMessage, bool, error) {
 	ctx, cancel := context.WithCancel(l.listenerCtx)
 	defer cancel()
-	go func() {
-		select {
-		case <-changed:
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
+	for _, change := range changed {
+		go func() {
+			select {
+			case <-change:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	msg, err := l.messageSession.GetMessage(ctx, l.lastMessageID, offer)
 	outdated := err != nil && ctx.Err() != nil && l.listenerCtx.Err() == nil
 	return msg, outdated, err
