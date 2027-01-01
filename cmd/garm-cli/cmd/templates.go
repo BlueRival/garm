@@ -595,7 +595,7 @@ func init() {
 	templateCreateCmd.Flags().StringVar(&templateDescription, "description", "", "Template description.")
 	templateCreateCmd.Flags().StringVar(&templatePath, "path", "", "Path on disk to the template.")
 	templateCreateCmd.Flags().StringVar(&templateForgeType, "forge-type", "", "The forge type of the template. Supported values: github, gitea.")
-	templateCreateCmd.Flags().StringVar(&templateOSType, "os-type", "", "Operating system type (windows, linux, etc).")
+	templateCreateCmd.Flags().StringVar(&templateOSType, "os-type", "", "Operating system type (windows, linux, darwin).")
 
 	templateCreateCmd.MarkFlagRequired("name")       //nolint
 	templateCreateCmd.MarkFlagRequired("path")       //nolint
@@ -608,7 +608,7 @@ func init() {
 
 	templateListCmd.Flags().StringVar(&templateName, "name", "", "Full or partial name to search by.")
 	templateListCmd.Flags().StringVar(&templateForgeType, "forge-type", "", "The forge type of the template. Supported values: github, gitea.")
-	templateListCmd.Flags().StringVar(&templateOSType, "os-type", "", "Operating system type (windows, linux, etc).")
+	templateListCmd.Flags().StringVar(&templateOSType, "os-type", "", "Operating system type (windows, linux, darwin).")
 
 	templateDownloadCmd.Flags().StringVar(&templatePath, "path", "", "Destination path for the download.")
 	templateDownloadCmd.MarkFlagRequired("path") //nolint
