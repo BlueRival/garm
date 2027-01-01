@@ -200,6 +200,10 @@ func RenderRunnerInstallWrapper(ctx context.Context, osType commonParams.OSType,
 		}
 	}
 
+	if osType == commonParams.Darwin {
+		// The Linux wrapper is plain bash, which macOS runs as it is.
+		osType = commonParams.Linux
+	}
 	templateName := fmt.Sprintf("%s_wrapper.tmpl", osType)
 	var b bytes.Buffer
 	wr := bufio.NewWriter(&b)

@@ -60,6 +60,7 @@
 			>
 				<option value="linux">Linux</option>
 				<option value="windows">Windows</option>
+				<option value="darwin">macOS</option>
 			</select>
 		</div>
 		<div>
